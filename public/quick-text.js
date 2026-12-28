@@ -1,0 +1,154 @@
+// Preset values are loaded from the local service, never bundled with assets.
+(() => {
+  const headers = { 'X-Device-Center-Local': '1' };
+  let groups = [];
+  let loaded = false;
+  let sensitiveInput = false;
+  const grid = $('#quick-text-grid');
+  $('.quick-text-presets-head').insertAdjacentHTML('beforeend', '<button id="quick-text-edit" class="button" type="button" disabled>管理快捷输入</button><button id="quick-text-reload" class="button" type="button">重新读取</button>');
+  grid.insertAdjacentHTML('afterend', `
+    <p id="quick-text-status" class="push-hint" role="status"></p>
+    <form id="quick-text-editor" class="quick-text-editor hidden">
+      <p class="push-hint">配置仅保存在本机。可按用途分组，密码等内容请勾选「敏感」。</p>
+      <div id="quick-text-edit-groups"></div>
+      <div class="app-toolbar"><button id="quick-text-add-group" class="button" type="button">添加分组</button><button class="button primary" type="submit">保存配置</button><button id="quick-text-cancel" class="button" type="button">取消</button></div>
+    </form>`);
+  $('#device-input-text').closest('label').insertAdjacentHTML('afterend', '<label class="quick-text-sensitive"><input id="quick-text-sensitive" type="checkbox" />敏感内容</label>');
+
+  function setSensitive(value) {
+    sensitiveInput = value;
+    $('#quick-text-sensitive').checked = value;
+    $('#device-input-text').type = value ? 'password' : 'text';
+  }
+  function render() {
+    grid.innerHTML = groups.map((group, groupIndex) => `<article class="quick-text-group"><header><span>${escapeHtml(group.category)}</span><strong>${escapeHtml(group.title)}</strong></header><div>${group.fields.map((field, fieldIndex) => `<div class="quick-text-field${field.sensitive ? ' has-reveal' : ''}"><button class="quick-text-select" type="button" data-group="${groupIndex}" data-field="${fieldIndex}"><span>${escapeHtml(field.label)}</span><b>${field.sensitive ? '********' : escapeHtml(field.value)}</b></button>${field.sensitive ? `<button class="quick-text-reveal" type="button" data-reveal-group="${groupIndex}" data-reveal-field="${fieldIndex}" aria-label="显示${escapeHtml(field.label)}" aria-pressed="false"><i class="quick-text-eye" aria-hidden="true"></i></button>` : ''}</div>`).join('')}</div></article>`).join('') || '<p class="empty">暂无快捷输入，点击「管理快捷输入」添加。</p>';
+    grid.querySelectorAll('[data-field]').forEach((button) => button.onclick = () => {
+      const group = groups[Number(button.dataset.group)];
+      const field = group.fields[Number(button.dataset.field)];
+      setSensitive(field.sensitive === true);
+      $('#device-input-text').value = field.value;
+      $('#text-input-output').textContent = `已选择：${group.title} · ${field.label}`;
+      $('#device-input-text').focus();
+    });
+    grid.querySelectorAll('[data-reveal-field]').forEach((button) => button.onclick = () => {
+      const field = groups[Number(button.dataset.revealGroup)].fields[Number(button.dataset.revealField)];
+      const reveal = button.getAttribute('aria-pressed') !== 'true';
+      button.setAttribute('aria-pressed', String(reveal));
+      button.setAttribute('aria-label', `${reveal ? '隐藏' : '显示'}${field.label}`);
+      button.classList.toggle('revealed', reveal);
+      button.closest('.quick-text-field').querySelector('b').textContent = reveal ? field.value : '********';
+    });
+  }
+
+  async function load() {
+    $('#quick-text-edit').disabled = true;
+    $('#quick-text-reload').disabled = true;
+    $('#quick-text-status').textContent = '正在读取本机配置…';
+    try {
+      const data = await api('/api/local/quick-text', { headers });
+      if (!Array.isArray(data.groups)) throw new Error('本机配置格式无效');
+      groups = data.groups;
+      loaded = true;
+      render();
+      $('#quick-text-status').textContent = '本机配置 · 敏感字段默认隐藏';
+    } catch (_) {
+      $('#quick-text-status').textContent = '无法读取本机配置，请检查服务后点击「重新读取」。';
+    } finally { $('#quick-text-edit').disabled = !loaded; $('#quick-text-reload').disabled = false; }
+  }
+
+  function addField(holder, field = { label: '', value: '', sensitive: false }) {
+    const row = document.createElement('div');
+    row.className = 'quick-text-edit-field';
+    row.innerHTML = '<label>名称<input data-key="label" maxlength="80" required /></label><label>内容<input data-key="value" maxlength="4096" autocomplete="off" /></label><label class="quick-text-sensitive"><input data-key="sensitive" type="checkbox" />敏感</label><button class="button" type="button">删除字段</button>';
+    row.querySelector('[data-key="label"]').value = field.label;
+    const value = row.querySelector('[data-key="value"]');
+    value.value = field.value;
+    value.type = field.sensitive ? 'password' : 'text';
+    const sensitive = row.querySelector('[data-key="sensitive"]');
+    sensitive.checked = field.sensitive;
+    sensitive.onchange = () => { value.type = sensitive.checked ? 'password' : 'text'; };
+    row.querySelector('button').onclick = () => row.remove();
+    holder.append(row);
+  }
+  function addGroup(group = { category: '', title: '', fields: [] }) {
+    const section = document.createElement('section');
+    section.className = 'quick-text-edit-group';
+    section.innerHTML = '<div class="quick-text-group-heading"><label>分类<input data-key="category" maxlength="80" /></label><label>分组名称<input data-key="title" maxlength="120" required /></label><button data-remove-group class="button" type="button">删除分组</button></div><div data-fields></div><button data-add-field class="button" type="button">添加字段</button>';
+    section.querySelector('[data-key="category"]').value = group.category;
+    section.querySelector('[data-key="title"]').value = group.title;
+    const holder = section.querySelector('[data-fields]');
+    for (const field of group.fields) addField(holder, field);
+    section.querySelector('[data-add-field]').onclick = () => {
+      if (holder.children.length >= 50) { $('#quick-text-status').textContent = '每组最多保存 50 个字段。'; return; }
+      addField(holder);
+    };
+    section.querySelector('[data-remove-group]').onclick = () => section.remove();
+    $('#quick-text-edit-groups').append(section);
+  }
+  function closeEditor() {
+    $('#quick-text-editor').classList.add('hidden');
+    $('#quick-text-edit-groups').replaceChildren();
+    $('#quick-text-edit').disabled = !loaded;
+    $('#quick-text-reload').disabled = false;
+  }
+  $('#quick-text-edit').onclick = () => {
+    $('#quick-text-edit-groups').replaceChildren();
+    for (const group of groups) addGroup(group);
+    $('#quick-text-editor').classList.remove('hidden');
+    $('#quick-text-edit').disabled = true;
+    $('#quick-text-reload').disabled = true;
+  };
+  $('#quick-text-add-group').onclick = () => {
+    if ($('#quick-text-edit-groups').children.length >= 50) { $('#quick-text-status').textContent = '最多保存 50 个分组。'; return; }
+    addGroup();
+  };
+  $('#quick-text-cancel').onclick = closeEditor;
+  $('#quick-text-reload').onclick = load;
+  $('#quick-text-sensitive').onchange = () => setSensitive($('#quick-text-sensitive').checked);
+  $('#quick-text-editor').onsubmit = async (event) => {
+    event.preventDefault();
+    const next = Array.from($('#quick-text-edit-groups').children, (section) => ({
+      category: section.querySelector('[data-key="category"]').value,
+      title: section.querySelector('[data-key="title"]').value,
+      fields: Array.from(section.querySelector('[data-fields]').children, (row) => ({
+        label: row.querySelector('[data-key="label"]').value,
+        value: row.querySelector('[data-key="value"]').value,
+        sensitive: row.querySelector('[data-key="sensitive"]').checked,
+      })),
+    }));
+    const controls = Array.from($('#quick-text-editor').querySelectorAll('button, input'));
+    controls.forEach((control) => { control.disabled = true; });
+    try {
+      await api('/api/local/quick-text', { method: 'POST', headers, body: JSON.stringify({ groups: next }) });
+      groups = next;
+      $('#device-input-text').value = '';
+      setSensitive(false);
+      render();
+      closeEditor();
+      $('#quick-text-status').textContent = '已保存到本机。';
+    } catch (_) { $('#quick-text-status').textContent = '保存失败，修改仍在编辑器中，请检查服务后重试。'; }
+    finally { controls.forEach((control) => { control.disabled = false; }); }
+  };
+  $('#text-input-form').onsubmit = async (event) => {
+    event.preventDefault();
+    if (!state.selectedSerial) return;
+    const request = beginTargetRequest('input-text');
+    const sensitive = sensitiveInput;
+    const output = $('#text-input-output');
+    try {
+      const result = await api(`/api/devices/${encodeURIComponent(request.serial)}/input-text`, { method: 'POST', body: JSON.stringify({ text: $('#device-input-text').value }) });
+      if (!request.current()) return;
+      output.textContent = result.requiresAdbKeyboard
+        ? '发送 Unicode 文本需要设备安装 ADB Keyboard；也可使用 scrcpy 剪贴板粘贴。'
+        : sensitive ? (result.success ? '敏感内容已发送到当前焦点输入框。' : '发送失败，敏感内容已隐藏。')
+        : `${result.command}\n\n${result.success ? `已通过 ${result.method} 发送到当前焦点输入框。` : '发送失败。'}\n${result.stdout || result.stderr || ''}`;
+    } catch (error) { if (request.current()) output.textContent = sensitive ? '发送失败，敏感内容已隐藏。' : error.message; }
+  };
+  onTargetChange(() => {
+    $('#device-input-text').value = '';
+    $('#text-input-output').textContent = '目标已切换，请重新选择文本。';
+    setSensitive(false);
+    render();
+  });
+  load();
+})();
