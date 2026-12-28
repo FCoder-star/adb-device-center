@@ -42,20 +42,28 @@ function syncGlobalTargets() {
   }
 }
 
+let deviceRefreshRequest = 0;
+let catalogLoadRequest = 0;
+function isDeviceHomeVisible() {
+  return !$('#welcome').classList.contains('hidden') || !$('#device-command-home').classList.contains('hidden');
+}
+
 async function refreshDevices() {
+  const request = ++deviceRefreshRequest;
   const holder = $('#devices');
   holder.innerHTML = '<div class="empty">正在读取设备…</div>';
   try {
     const [health, devices] = await Promise.all([api('/api/health'), api('/api/devices')]);
+    if (request !== deviceRefreshRequest) return;
     state.devices = devices;
     $('#connection-status').classList.toggle('online', health.ready);
     const readyPlatforms = [health.platforms?.android?.ready ? 'Android' : '', health.platforms?.iosSimulator?.ready ? 'iOS Simulator' : '', health.platforms?.iosPhysical?.ready ? 'iOS 真机' : ''].filter(Boolean);
     $('#connection-status').lastChild.textContent = health.ready ? `${readyPlatforms.join(' + ')} 已就绪` : '未找到可用设备工具链';
-    if (!state.selectedSerial && !state.connectionExplicit && devices.some((device) => device.state === 'device')) state.selectedSerial = devices.find((device) => device.state === 'device').serial;
     if (state.selectedSerial && !devices.some((device) => device.serial === state.selectedSerial && device.state === 'device')) {
       if (state.logcatSource) stopLogcat('当前连接已断开');
       state.selectedSerial = null; state.transferSerial = null; state.logPackage = ''; state.apps = [];
     }
+    if (!state.selectedSerial && !state.connectionExplicit && devices.some((device) => device.state === 'device')) state.selectedSerial = devices.find((device) => device.state === 'device').serial;
     holder.innerHTML = devices.length ? devices.map((device) => {
       const type = device.platform === 'ios' ? (device.kind === 'physical' ? 'iOS 真机' : 'iOS Simulator') : device.isEmulator ? 'Android 模拟器' : 'Android 真机';
       const name = device.deviceName || device.avdName || device.model || device.serial;
@@ -65,28 +73,33 @@ async function refreshDevices() {
     holder.querySelectorAll('.device').forEach((button) => button.onclick = () => chooseConnection(button.dataset.serial));
     updateDeviceOverview();
     syncGlobalTargets();
-    await loadCatalog();
+    await loadCatalog({ preserveView: !isDeviceHomeVisible() });
+    if (request !== deviceRefreshRequest) return;
     if (state.selectedSerial && hasCapability('apps') && state.appsSerial !== state.selectedSerial && !state.appsLoading) await loadApps();
-  } catch (error) { holder.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`; }
+  } catch (error) { if (request === deviceRefreshRequest) holder.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`; }
 }
 
-async function loadCatalog() {
+async function loadCatalog({ preserveView = false } = {}) {
+  const request = ++catalogLoadRequest;
+  const serial = state.selectedSerial;
   if (isIosDevice()) {
     state.catalog = [];
     state.selectedCommand = null;
     $('#command-list').innerHTML = '';
     $('#device-command-grid').innerHTML = isIosPhysicalDevice() ? '<div class="empty">iOS 真机已连接。第一阶段仅进行设备识别与基本信息展示，未验证的真机命令均保持关闭。</div>' : '<div class="empty">iOS Simulator 不开放 Android Shell 硬件检测；可在“应用调试”中使用应用、日志、媒体与沙盒文件功能。</div>';
-    renderDeviceCommandHome();
+    if (!preserveView) renderDeviceCommandHome();
     applyDeviceCapabilities();
     return;
   }
-  state.catalog = (await api(`/api/catalog?serial=${encodeURIComponent(state.selectedSerial || '<serial>')}`)).commands;
+  const commands = (await api(`/api/catalog?serial=${encodeURIComponent(serial || '<serial>')}`)).commands;
+  if (request !== catalogLoadRequest || serial !== state.selectedSerial) return;
+  state.catalog = commands;
   if (!state.selectedCommand) state.selectedCommand = state.catalog[0]?.id;
   $('#command-list').innerHTML = '';
-  $('#device-command-grid').innerHTML = state.catalog.map((command) => `<button class="device-command-card" data-id="${command.id}"><strong>${escapeHtml(command.title)}</strong><span>${escapeHtml(command.category)}</span><small class="hardware-summary" data-summary="${command.id}">正在读取设备信息…</small></button>`).join('');
+  $('#device-command-grid').innerHTML = state.catalog.map((command) => `<button class="device-command-card" data-id="${escapeHtml(command.id)}"><strong>${escapeHtml(command.title)}</strong><span>${escapeHtml(command.category)}</span><small class="hardware-summary" data-summary="${escapeHtml(command.id)}">正在读取设备信息…</small></button>`).join('');
   if (!state.selectedSerial) $('#device-command-grid').querySelectorAll('.hardware-summary').forEach((el) => { el.textContent = '连接设备后自动读取。'; });
   $('#device-command-grid').querySelectorAll('.device-command-card').forEach((button) => button.onclick = () => { state.selectedCommand = button.dataset.id; renderCommand(); });
-  renderDeviceCommandHome();
+  if (!preserveView) renderDeviceCommandHome();
   applyDeviceCapabilities();
 }
 
@@ -136,21 +149,21 @@ async function showEmulators() {
     const ready = [result.android?.available ? 'Android Emulator' : '', result.ios?.available ? 'iOS Simulator' : ''].filter(Boolean);
     status.textContent = `${ready.join(' + ')} 已就绪`;
     const physicalMarkup = state.devices.filter((device) => device.platform !== 'ios' && !device.isEmulator).map((device) => {
-      const online = device.state === 'device'; const label = online ? '已连接' : device.state === 'offline' ? '离线' : device.state;
+      const online = device.state === 'device'; const label = escapeHtml(online ? '已连接' : device.state === 'offline' ? '离线' : device.state);
       return `<div class="avd ${online ? 'running' : 'offline'}"><div><strong>${escapeHtml(device.model || device.serial)}</strong><small>真机 · ${label} · ${escapeHtml(device.serial)} · Android ${escapeHtml(device.androidVersion || '未知')} · ${escapeHtml(device.abi || 'ABI 未知')}</small></div><span class="running-indicator">真机 · ${label}</span><div class="avd-actions"><button class="button" data-target-device="${escapeHtml(device.serial)}" ${online ? '' : 'disabled'}>设为目标</button></div></div>`;
     }).join('');
     const running = state.devices.filter((device) => device.platform !== 'ios' && device.isEmulator);
     const runningByAvd = new Map(running.filter((device) => device.avdName).map((device) => [device.avdName, device]));
     const unassignedMarkup = running.filter((device) => !device.avdName || !result.avds.includes(device.avdName)).map((device) => {
       const online = device.state === 'device';
-      const label = online ? '运行中' : device.state === 'offline' ? '离线中' : device.state;
+      const label = escapeHtml(online ? '运行中' : device.state === 'offline' ? '离线中' : device.state);
       return `<div class="avd ${online ? 'running' : 'offline'}"><div><strong>${escapeHtml(device.avdName || device.model || device.serial)}</strong><small>${label} · ${escapeHtml(device.serial)}${device.avdName && device.model ? ` · ${escapeHtml(device.model)}` : ''}</small></div><span class="running-indicator">${label}</span><div class="spacer"></div><button class="button" data-stop="${escapeHtml(device.serial)}" ${online ? '' : 'disabled'}>关闭</button></div>`;
     }).join('');
     const availableMarkup = result.avds.length ? result.avds.map((avd) => {
       const device = runningByAvd.get(avd);
       if (device) {
         const online = device.state === 'device';
-        const label = online ? '运行中' : device.state === 'offline' ? '离线中' : device.state;
+        const label = escapeHtml(online ? '运行中' : device.state === 'offline' ? '离线中' : device.state);
         return `<div class="avd ${online ? 'running' : 'offline'}"><div><strong>${escapeHtml(avd)}</strong><small>${label} · ${escapeHtml(device.serial)}${device.model ? ` · ${escapeHtml(device.model)}` : ''}</small></div><span class="running-indicator">${label}</span><div class="avd-actions"><button class="button" data-stop="${escapeHtml(device.serial)}" ${online ? '' : 'disabled'}>关闭</button></div></div>`;
       }
       return `<div class="avd"><div><strong>${escapeHtml(avd)}</strong><small>Android Virtual Device</small></div><div class="spacer"></div><label class="check"><input type="checkbox" data-cold="${escapeHtml(avd)}">冷启动</label><button class="button primary" data-avd="${escapeHtml(avd)}">启动</button></div>`;
@@ -162,7 +175,11 @@ async function showEmulators() {
     }).join('') : '<div class="empty">没有可用的 iOS Simulator。</div>'}</div>` : '<div class="empty">未找到完整 Xcode 或 iOS Simulator runtime。</div>';
     const androidMarkup = `<div class="simulator-section"><div class="side-label">Android</div>${physicalMarkup}${unassignedMarkup}${availableMarkup}</div>`;
     list.innerHTML = `${androidMarkup}${iosMarkup}`;
-    list.querySelectorAll('[data-target-device]').forEach((button) => button.onclick = () => { state.selectedSerial = button.dataset.targetDevice; refreshDevices(); $('#emulator-output').textContent = `当前目标已切换为真机：${state.selectedSerial}`; });
+    list.querySelectorAll('[data-target-device]').forEach((button) => button.onclick = () => {
+      const targetSerial = button.dataset.targetDevice;
+      chooseConnection(targetSerial, false, true);
+      $('#emulator-output').textContent = `当前目标已切换为：${targetSerial}`;
+    });
     list.querySelectorAll('[data-avd]').forEach((button) => button.onclick = () => startEmulator(button.dataset.avd));
     list.querySelectorAll('[data-ios-simulator]').forEach((button) => button.onclick = () => startIosSimulator(button.dataset.iosSimulator));
     list.querySelectorAll('[data-stop]').forEach((button) => button.onclick = () => stopEmulator(button.dataset.stop));
@@ -204,8 +221,7 @@ async function captureScreenshot(serial) {
   try {
     const response = await fetch(`/api/devices/${encodeURIComponent(serial)}/screenshot`, { cache: 'no-store' });
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || '截图失败');
+      throw new Error(await readErrorMessage(response, '截图失败'));
     }
     const blob = await response.blob();
     const screenshot = { id: crypto.randomUUID(), serial, url: URL.createObjectURL(blob), size: blob.size, time: new Date() };
@@ -364,30 +380,50 @@ function openAppLog(packageName) {
 }
 
 async function runAppAction(packageName, action) {
-  if (!state.selectedSerial) return;
+  const serial = state.selectedSerial;
+  if (!serial) return;
   const labels = { launch: '启动', forceStop: '强制停止', clearData: '清除数据', uninstall: '卸载' };
   if (['clearData', 'uninstall'].includes(action) && !confirm(`确认${labels[action]} ${packageName}？此操作可能无法恢复。`)) return;
   try {
-    const result = await api(`/api/devices/${encodeURIComponent(state.selectedSerial)}/apps/${encodeURIComponent(packageName)}/actions`, { method: 'POST', body: JSON.stringify({ action }) });
+    const result = await api(`/api/devices/${encodeURIComponent(serial)}/apps/${encodeURIComponent(packageName)}/actions`, { method: 'POST', body: JSON.stringify({ action }) });
+    if (state.selectedSerial !== serial) return;
     $('#app-debug-device').textContent = result.exitCode === 0 ? `${packageName}：${labels[action]}完成` : `${packageName}：${labels[action]}失败`;
     if (action === 'uninstall' && result.exitCode === 0) await loadApps();
-  } catch (error) { $('#app-debug-device').textContent = error.message; }
+  } catch (error) { if (state.selectedSerial === serial) $('#app-debug-device').textContent = error.message; }
 }
 
-function deepLinkHistory() { try { return JSON.parse(localStorage.getItem('adb-device-center.deeplink-history') || '[]'); } catch (_) { return []; } }
+function deepLinkHistory() {
+  try {
+    const items = JSON.parse(localStorage.getItem('adb-device-center.deeplink-history') || '[]');
+    return Array.isArray(items) ? items.filter((item) => item && typeof item.url === 'string') : [];
+  } catch (_) { return []; }
+}
 function renderDeepLinkHistory() {
   $('#deeplink-history-list').innerHTML = deepLinkHistory().map((item, index) => `<div class="deeplink-history-item"><code>${escapeHtml(item.url)}</code><button class="button" data-history-index="${index}">使用</button></div>`).join('') || '<div class="empty">暂无最近链接。</div>';
-  $('#deeplink-history-list').querySelectorAll('[data-history-index]').forEach((button) => button.onclick = () => { const item = deepLinkHistory()[Number(button.dataset.historyIndex)]; $('#deeplink-url').value = item.url; $('#deeplink-action').value = item.action; $('#deeplink-package').value = item.packageName || ''; });
+  $('#deeplink-history-list').querySelectorAll('[data-history-index]').forEach((button) => button.onclick = () => {
+    const item = deepLinkHistory()[Number(button.dataset.historyIndex)];
+    if (!item) return;
+    $('#deeplink-url').value = item.url;
+    $('#deeplink-action').value = item.action || 'android.intent.action.VIEW';
+    $('#deeplink-package').value = item.packageName || '';
+  });
 }
 
 async function runDeepLink(event) {
-  event.preventDefault(); if (!state.selectedSerial) return;
+  event.preventDefault();
+  if (!state.selectedSerial) return;
+  const request = beginTargetRequest('deeplink');
+  const ios = isIosDevice();
   const body = { url: $('#deeplink-url').value.trim(), action: $('#deeplink-action').value.trim(), packageName: $('#deeplink-package').value.trim() };
   try {
-    const result = await api(`/api/devices/${encodeURIComponent(state.selectedSerial)}/deeplink`, { method: 'POST', body: JSON.stringify(body) });
-    $('#deeplink-result').classList.remove('hidden'); $('#deeplink-result').innerHTML = isIosDevice() ? `<div class="result-grid">${resultField('状态', result.success ? '已提交到 iOS Simulator' : '打开失败')}</div><pre>${escapeHtml(result.stdout || '')}${result.stderr ? `\n[stderr]\n${escapeHtml(result.stderr)}` : ''}</pre>` : `<div class="result-grid">${resultField('状态', result.status)}${resultField('Activity', result.activity || '系统未返回')}${resultField('TotalTime', result.totalTime || '未提供')}${resultField('WaitTime', result.waitTime || '未提供')}</div><pre>${escapeHtml(result.stdout)}${result.stderr ? `\n[stderr]\n${escapeHtml(result.stderr)}` : ''}</pre>`;
-    const history = [body, ...deepLinkHistory().filter((item) => item.url !== body.url || item.packageName !== body.packageName)].slice(0, 30); localStorage.setItem('adb-device-center.deeplink-history', JSON.stringify(history)); renderDeepLinkHistory();
-  } catch (error) { $('#deeplink-result').classList.remove('hidden'); $('#deeplink-result').textContent = error.message; }
+    const result = await api(`/api/devices/${encodeURIComponent(request.serial)}/deeplink`, { method: 'POST', signal: request.signal, body: JSON.stringify(body) });
+    if (!request.current()) return;
+    $('#deeplink-result').classList.remove('hidden');
+    $('#deeplink-result').innerHTML = ios ? `<div class="result-grid">${resultField('状态', result.success ? '已提交到 iOS Simulator' : '打开失败')}</div><pre>${escapeHtml(result.stdout || '')}${result.stderr ? `\n[stderr]\n${escapeHtml(result.stderr)}` : ''}</pre>` : `<div class="result-grid">${resultField('状态', result.status)}${resultField('Activity', result.activity || '系统未返回')}${resultField('TotalTime', result.totalTime || '未提供')}${resultField('WaitTime', result.waitTime || '未提供')}</div><pre>${escapeHtml(result.stdout || '')}${result.stderr ? `\n[stderr]\n${escapeHtml(result.stderr)}` : ''}</pre>`;
+    const history = [body, ...deepLinkHistory().filter((item) => item.url !== body.url || item.packageName !== body.packageName)].slice(0, 30);
+    try { localStorage.setItem('adb-device-center.deeplink-history', JSON.stringify(history)); } catch (_) {}
+    renderDeepLinkHistory();
+  } catch (error) { if (request.current()) { $('#deeplink-result').classList.remove('hidden'); $('#deeplink-result').textContent = error.message; } }
 }
 
 $('#refresh-devices').onclick = refreshDevices; $('#run-command').onclick = runCommand;
@@ -406,7 +442,11 @@ $('#lightbox-canvas').addEventListener('pointercancel', finishScreenshotPan);
 $('#lightbox-canvas').addEventListener('lostpointercapture', finishScreenshotPan);
 $('#lightbox-canvas').addEventListener('auxclick', (event) => { if (event.button === 1) event.preventDefault(); });
 $('#screenshot-lightbox').onclick = (event) => { if (event.target === $('#screenshot-lightbox')) closeScreenshot(); };
-document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeScreenshot(); });
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  closeScreenshot();
+  if ($('#recording-lightbox') && !$('#recording-lightbox').classList.contains('hidden')) $('#close-recording-lightbox').click();
+});
 // Each category is a first-level accordion; tools are full-width second-level rows.
 const sidebarGroups = [
   { id: 'debug', button: 'show-app-debug', menu: 'app-debug-menu', label: '应用调试', icon: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01M8 13l-2 2 2 2m8-4 2 2-2 2m-3-5-2 6"/>', items: [['apps', 'APK 管理'], ['package-compare', '两份 APK 对比'], ['incident', '导出问题现场'], ['logcat', '实时 Logcat'], ['deeplink', 'Deep Link']] },
@@ -511,14 +551,36 @@ $('#refresh-preferences').onclick = loadPreferences;
 $('#capture-device-screenshot').onclick = () => { if (state.selectedSerial) captureScreenshot(state.selectedSerial); };
 $('#app-tab-settings').querySelector('.settings-toolbar').remove();
 function stayAwakeMode(mask) { return ({ 0: '关闭', 3: 'USB / AC 充电时常亮', 7: '任意充电方式时常亮' })[mask] || (mask == null ? '设备未返回该设置' : `自定义掩码：${mask}`); }
-async function loadStayAwake() { const output = $('#stay-awake-status'); if (!state.selectedSerial) { output.textContent = '请先选择设备。'; return; } try { const result = await api(`/api/devices/${encodeURIComponent(state.selectedSerial)}/stay-awake`); output.textContent = result.success ? `当前：${stayAwakeMode(result.mask)}` : (result.stderr || '该设备不支持读取此设置'); if ([0, 3, 7].includes(result.mask)) $('#stay-awake-mode').value = result.mask === 0 ? 'off' : result.mask === 3 ? 'usbAc' : 'any'; } catch (error) { output.textContent = error.message; } }
+async function loadStayAwake() {
+  const output = $('#stay-awake-status');
+  if (!state.selectedSerial) { output.textContent = '请先选择设备。'; return; }
+  const request = beginTargetRequest('stay-awake');
+  try {
+    const result = await api(`/api/devices/${encodeURIComponent(request.serial)}/stay-awake`, { signal: request.signal });
+    if (!request.current()) return;
+    output.textContent = result.success ? `当前：${stayAwakeMode(result.mask)}` : (result.stderr || '该设备不支持读取此设置');
+    if ([0, 3, 7].includes(result.mask)) $('#stay-awake-mode').value = result.mask === 0 ? 'off' : result.mask === 3 ? 'usbAc' : 'any';
+  } catch (error) { if (request.current()) output.textContent = error.message; }
+}
 $('#refresh-stay-awake').onclick = loadStayAwake;
-$('#apply-stay-awake').onclick = async () => { const output = $('#stay-awake-status'); if (!state.selectedSerial) { output.textContent = '请先选择设备。'; return; } const button = $('#apply-stay-awake'); button.disabled = true; try { const result = await api(`/api/devices/${encodeURIComponent(state.selectedSerial)}/stay-awake`, { method: 'POST', body: JSON.stringify({ mode: $('#stay-awake-mode').value }) }); output.textContent = result.success ? `已应用：${stayAwakeMode(result.mask)}${result.fallback ? '（兼容回退：无法细分充电类型）' : ''}` : (result.stderr || '设备拒绝写入该设置'); } catch (error) { output.textContent = error.message; } button.disabled = false; };
+$('#apply-stay-awake').onclick = async () => {
+  const output = $('#stay-awake-status');
+  if (!state.selectedSerial) { output.textContent = '请先选择设备。'; return; }
+  const request = beginTargetRequest('stay-awake');
+  const button = $('#apply-stay-awake'); button.disabled = true;
+  try {
+    const result = await api(`/api/devices/${encodeURIComponent(request.serial)}/stay-awake`, { method: 'POST', signal: request.signal, body: JSON.stringify({ mode: $('#stay-awake-mode').value }) });
+    if (!request.current()) return;
+    output.textContent = result.success ? `已应用：${stayAwakeMode(result.mask)}${result.fallback ? '（兼容回退：无法细分充电类型）' : ''}` : (result.stderr || '设备拒绝写入该设置');
+  } catch (error) { if (request.current()) output.textContent = error.message; }
+  finally { button.disabled = false; }
+};
 $('#app-target-package').onchange = () => {
   state.logPackage = $('#app-target-package').value;
   $('#app-target-package').title = state.logPackage || '选择目标应用';
   $('#log-package').value = state.logPackage; $('#deeplink-package').value = state.logPackage;
-  $('#preferences-detail').classList.add('hidden'); syncPermissionTarget();
+  $('#preferences-detail').classList.add('hidden');
+  if (typeof syncPermissionTarget === 'function') syncPermissionTarget();
   if (state.logcatSource) { stopLogcat('目标应用已切换'); if (state.logPackage) toggleLogcat(); }
   if (!$('#app-debug-panel').classList.contains('hidden')) {
     if (!$('#app-tab-files').classList.contains('hidden')) showTransfer(state.selectedSerial);
@@ -530,9 +592,28 @@ $('#global-device').onchange = () => { if ($('#global-device').value) chooseConn
 $('#global-connect').onclick = () => showConnections();
 $('#global-refresh-apps').onclick = loadApps;
 $('#deeplink-package').readOnly = true;
-async function loadClipboard() { const status = $('#clipboard-status'); if (!state.selectedSerial) { status.textContent = '请先选择设备。'; return; } try { const result = await api(`/api/devices/${encodeURIComponent(state.selectedSerial)}/clipboard`); if (result.success) { $('#clipboard-text').value = result.text; status.textContent = result.text ? '已读取设备剪贴板。' : '设备剪贴板为空。'; } else status.textContent = `此设备不支持 ADB 剪贴板读写：${result.stderr || result.note}`; } catch (error) { status.textContent = error.message; } }
+async function loadClipboard() {
+  const status = $('#clipboard-status');
+  if (!state.selectedSerial) { status.textContent = '请先选择设备。'; return; }
+  const request = beginTargetRequest('clipboard');
+  try {
+    const result = await api(`/api/devices/${encodeURIComponent(request.serial)}/clipboard`, { signal: request.signal });
+    if (!request.current()) return;
+    if (result.success) { $('#clipboard-text').value = result.text; status.textContent = result.text ? '已读取设备剪贴板。' : '设备剪贴板为空。'; }
+    else status.textContent = `此设备不支持 ADB 剪贴板读写：${result.stderr || result.note}`;
+  } catch (error) { if (request.current()) status.textContent = error.message; }
+}
 $('#read-clipboard').onclick = loadClipboard;
-$('#write-clipboard').onclick = async () => { const status = $('#clipboard-status'); if (!state.selectedSerial) { status.textContent = '请先选择设备。'; return; } try { const result = await api(`/api/devices/${encodeURIComponent(state.selectedSerial)}/clipboard`, { method: 'POST', body: JSON.stringify({ text: $('#clipboard-text').value }) }); status.textContent = result.success ? '已写入设备剪贴板。' : (result.stderr || result.note); } catch (error) { status.textContent = error.message; } };
+$('#write-clipboard').onclick = async () => {
+  const status = $('#clipboard-status');
+  if (!state.selectedSerial) { status.textContent = '请先选择设备。'; return; }
+  const request = beginTargetRequest('clipboard');
+  try {
+    const result = await api(`/api/devices/${encodeURIComponent(request.serial)}/clipboard`, { method: 'POST', signal: request.signal, body: JSON.stringify({ text: $('#clipboard-text').value }) });
+    if (!request.current()) return;
+    status.textContent = result.success ? '已写入设备剪贴板。' : (result.stderr || result.note);
+  } catch (error) { if (request.current()) status.textContent = error.message; }
+};
 function renderRecordings() { const wrap = $('#recording-preview-wrap'); const grid = $('#recording-grid'); const recordings = state.recordings.filter((item) => item.serial === state.selectedSerial); wrap.classList.toggle('hidden', !recordings.length); grid.innerHTML = recordings.map((item) => `<article class="recording-tile" data-recording-id="${escapeHtml(item.id)}"><button class="recording-open" data-recording-url="${escapeHtml(item.url)}" title="播放录制"><video muted playsinline preload="metadata" src="${escapeHtml(item.url)}"></video><i class="recording-play" aria-hidden="true">▶</i></button><div class="recording-tile-meta"><span>${escapeHtml(item.label)}</span><button class="recording-delete" title="删除录制" aria-label="删除录制">⌫</button></div></article>`).join(''); grid.querySelectorAll('.recording-open').forEach((button) => button.onclick = () => { const video = $('#recording-lightbox-video'); video.src = button.dataset.recordingUrl; $('#recording-lightbox').classList.remove('hidden'); video.play().catch(() => {}); }); grid.querySelectorAll('.recording-delete').forEach((button) => button.onclick = () => deleteRecording(button.closest('.recording-tile').dataset.recordingId)); grid.querySelectorAll('video').forEach((video) => video.onloadedmetadata = () => { video.currentTime = Math.min(.1, video.duration || 0); }); }
 async function deleteRecording(recordingId) { const item = state.recordings.find((recording) => recording.id === recordingId && recording.serial === state.selectedSerial); if (!item || !confirm('确认删除这段录制？此操作无法恢复。')) return; try { const result = await api(`/api/devices/${encodeURIComponent(item.serial)}/screen-recording/${encodeURIComponent(recordingId)}`, { method: 'DELETE' }); if (!result.deleted) throw new Error('录制文件不存在或已被删除'); state.recordings = state.recordings.filter((recording) => recording !== item); renderRecordings(); await refreshRecording(); } catch (error) { $('#recording-status').textContent = `删除失败：${error.message}`; } }
 async function clearRecordings() { const serial = state.selectedSerial; const count = state.recordings.filter((item) => item.serial === serial).length; if (!serial || !count || !confirm(`确认清除全部 ${count} 段录制？此操作无法恢复。`)) return; try { await api(`/api/devices/${encodeURIComponent(serial)}/screen-recording/history`, { method: 'DELETE' }); state.recordings = state.recordings.filter((item) => item.serial !== serial); renderRecordings(); await refreshRecording(); } catch (error) { $('#recording-status').textContent = `清除失败：${error.message}`; } }
@@ -542,38 +623,141 @@ let recordingClock = null;
 function formatRecordingTime(milliseconds) { const seconds = Math.max(0, Math.floor(milliseconds / 1000)); return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`; }
 function renderRecordingClock() { const clock = $('#recording-elapsed'); if (!recordingClock) { clock.classList.add('hidden'); return; } const runningMs = recordingClock.state === 'recording' ? Date.now() - recordingClock.syncedAt : 0; const elapsedMs = Math.min(recordingClock.elapsedMs + runningMs, recordingClock.limitSeconds * 1000); clock.textContent = `已录制 ${formatRecordingTime(elapsedMs)} / ${formatRecordingTime(recordingClock.limitSeconds * 1000)}`; clock.classList.toggle('finalizing', recordingClock.state !== 'recording'); clock.classList.remove('hidden'); }
 function syncRecordingClock(result) { clearInterval(recordingClockTimer); if (!result || result.state === 'idle' || !Number.isFinite(result.limitSeconds)) { recordingClock = null; renderRecordingClock(); return; } recordingClock = { state: result.state, elapsedMs: Number(result.elapsedMs) || 0, limitSeconds: result.limitSeconds, syncedAt: Date.now() }; renderRecordingClock(); if (result.state === 'recording') recordingClockTimer = setInterval(renderRecordingClock, 250); }
-async function refreshRecording() { const output = $('#recording-status'); if (!state.selectedSerial) { output.textContent = '请先选择设备。'; syncRecordingClock(null); return null; } const serial = state.selectedSerial; try { const result = await api(`/api/devices/${encodeURIComponent(serial)}/screen-recording`); if (state.selectedSerial !== serial) return result; syncRecordingClock(result); output.textContent = ({ idle: '尚未开始录制。', recording: '正在录制…', finalizing: '录制已结束，正在导出 MP4…', ready: '录制完成，可下载 MP4。', error: `导出失败：${result.error}` })[result.state] || result.state; const download = $('#download-recording'); download.classList.toggle('hidden', result.state !== 'ready'); if (result.downloadUrl) { download.href = result.downloadUrl; if (!state.recordings.some((item) => item.url === result.downloadUrl)) { state.recordings.unshift({ id: result.recordingId, serial, url: result.downloadUrl, label: `${result.mode === 'manual' ? '手动录制' : `${result.mode} 秒录制`} · ${new Date().toLocaleTimeString()}` }); renderRecordings(); } } return result; } catch (error) { output.textContent = error.message; return null; } }
+async function refreshRecording() {
+  const output = $('#recording-status');
+  if (!state.selectedSerial) { output.textContent = '请先选择设备。'; syncRecordingClock(null); return null; }
+  const serial = state.selectedSerial;
+  try {
+    const result = await api(`/api/devices/${encodeURIComponent(serial)}/screen-recording`);
+    if (state.selectedSerial !== serial) return null;
+    syncRecordingClock(result);
+    output.textContent = ({ idle: '尚未开始录制。', recording: '正在录制…', finalizing: '录制已结束，正在导出 MP4…', ready: '录制完成，可下载 MP4。', error: `导出失败：${result.error}` })[result.state] || result.state;
+    const download = $('#download-recording');
+    download.classList.toggle('hidden', result.state !== 'ready');
+    if (result.downloadUrl) {
+      download.href = result.downloadUrl;
+      if (!state.recordings.some((item) => item.url === result.downloadUrl)) {
+        state.recordings.unshift({ id: result.recordingId, serial, url: result.downloadUrl, label: `${result.mode === 'manual' ? '手动录制' : `${result.mode} 秒录制`} · ${new Date().toLocaleTimeString()}` });
+        renderRecordings();
+      }
+    }
+    return result;
+  } catch (error) { if (state.selectedSerial === serial) output.textContent = error.message; return null; }
+}
 
 // Keep polling until the recording leaves recording/finalizing, so auto modes
 // finish in the UI even when device-side export takes longer than expected.
 let recordingWatchTimer = null;
-function watchRecording(seconds) {
+let recordingWatchToken = 0;
+function stopRecordingWatch() {
+  recordingWatchToken += 1;
   clearTimeout(recordingWatchTimer);
+  recordingWatchTimer = null;
+}
+function watchRecording(seconds) {
+  stopRecordingWatch();
+  const token = recordingWatchToken;
+  const serial = state.selectedSerial;
+  if (!serial) { syncRecordingClock(null); return; }
   const deadline = Date.now() + (seconds + 25) * 1000;
   const tick = async () => {
+    if (token !== recordingWatchToken || state.selectedSerial !== serial) return;
+    if (document.hidden) {
+      if (Date.now() <= deadline) recordingWatchTimer = setTimeout(tick, 2000);
+      return;
+    }
     const result = await refreshRecording();
+    if (token !== recordingWatchToken || state.selectedSerial !== serial) return;
     if (!result || (result.state !== 'recording' && result.state !== 'finalizing')) return;
     if (Date.now() > deadline) return;
     recordingWatchTimer = setTimeout(tick, 2000);
   };
   tick();
 }
+onTargetChange(() => {
+  stopRecordingWatch();
+  syncRecordingClock(null);
+  if ($('#clipboard-text')) $('#clipboard-text').value = '';
+});
 $('#close-recording-lightbox').onclick = () => { const video = $('#recording-lightbox-video'); video.pause(); video.removeAttribute('src'); video.load(); $('#recording-lightbox').classList.add('hidden'); };
 $('#recording-lightbox').onclick = (event) => { if (event.target === $('#recording-lightbox')) $('#close-recording-lightbox').click(); };
 $('#refresh-recording').onclick = refreshRecording;
-$('#start-recording').onclick = async () => { if (!state.selectedSerial) return; const mode = $('#recording-mode').value; try { const result = await api(`/api/devices/${encodeURIComponent(state.selectedSerial)}/screen-recording`, { method: 'POST', body: JSON.stringify({ mode }) }); syncRecordingClock(result); refreshRecording(); watchRecording(Number(mode) || 180); } catch (error) { $('#recording-status').textContent = error.message; } };
+$('#start-recording').onclick = async () => { if (!state.selectedSerial) return; const mode = $('#recording-mode').value; try { const result = await api(`/api/devices/${encodeURIComponent(state.selectedSerial)}/screen-recording`, { method: 'POST', body: JSON.stringify({ mode }) }); syncRecordingClock(result); watchRecording(Number(mode) || 180); } catch (error) { $('#recording-status').textContent = error.message; } };
 $('#stop-recording').onclick = async () => { if (!state.selectedSerial) return; try { await api(`/api/devices/${encodeURIComponent(state.selectedSerial)}/screen-recording`, { method: 'DELETE' }); $('#recording-status').textContent = '正在停止并导出 MP4…'; watchRecording(30); } catch (error) { $('#recording-status').textContent = error.message; } };
-async function loadDeviceTime() { const output = $('#device-time-status'); if (!state.selectedSerial) { output.textContent = '请先选择设备。'; return; } try { const item = await api(`/api/devices/${encodeURIComponent(state.selectedSerial)}/device-time`); $('#device-time-output').innerHTML = `${resultField('当前时间', item.current)}${resultField('时区', item.timezone || '未提供')}${resultField('自动时间', item.autoTime ? '开启' : '关闭')}${resultField('自动时区', item.autoTimezone ? '开启' : '关闭')}${resultField('修改权限', item.isEmulator ? '模拟器：可修改' : '真机：只读')}`; $('#auto-time').checked = item.autoTime; $('#device-timezone').value = item.timezone || ''; output.textContent = item.isEmulator ? '模拟器可修改时间设置。' : '为避免影响真实设备，真机只提供时间查看。'; document.querySelectorAll('.time-controls button, .time-controls input').forEach((control) => control.disabled = !item.isEmulator); } catch (error) { output.textContent = error.message; } }
-async function updateDeviceTime(body) { if (!state.selectedSerial) return; try { const result = await api(`/api/devices/${encodeURIComponent(state.selectedSerial)}/device-time`, { method: 'POST', body: JSON.stringify(body) }); $('#device-time-status').textContent = result.success ? '已应用设备时间设置。' : (result.stderr || '设置失败'); loadDeviceTime(); } catch (error) { $('#device-time-status').textContent = error.message; } }
-async function loadQuickActions() { const note = $('#quick-actions-note'); if (!state.selectedSerial) { note.textContent = '请先选择设备。'; return; } try { const item = await api(`/api/devices/${encodeURIComponent(state.selectedSerial)}/quick-actions`); $('#quick-volume').max = item.maxVolume; $('#quick-volume').value = item.volume; $('#quick-volume-value').textContent = `${item.volume} / ${item.maxVolume}`; $('#emulator-telephony').classList.toggle('hidden', !item.isEmulator); note.textContent = item.isEmulator ? '模拟器：支持模拟电话与短信。' : '真机：音量、屏幕与旋转可用；模拟电话与短信仅限模拟器。'; } catch (error) { note.textContent = error.message; } }
-async function runQuickAction(action, extra = {}) { if (!state.selectedSerial) return; const output = $('#quick-actions-output'); const telephonyStatus = $('#emulator-telephony-status'); output.textContent = '正在执行…'; if (telephonyStatus && ['emulatorCall', 'emulatorSms'].includes(action)) telephonyStatus.textContent = '正在提交到模拟器…'; try { const result = await api(`/api/devices/${encodeURIComponent(state.selectedSerial)}/quick-actions`, { method: 'POST', body: JSON.stringify({ action, ...extra }) }); output.textContent = result.success ? `操作完成\n${result.stdout || ''}` : `操作失败\n${result.stderr || result.stdout || ''}`; if (telephonyStatus && ['emulatorCall', 'emulatorSms'].includes(action)) telephonyStatus.textContent = result.success ? (action === 'emulatorCall' ? `已向模拟器发起来自 ${extra.number} 的来电。` : `短信已提交到模拟器：${extra.number}`) : `提交失败：${result.stderr || result.stdout || '模拟器拒绝请求'}`; if (result.success && ['volume', 'rotation'].includes(action)) loadQuickActions(); } catch (error) { output.textContent = error.message; if (telephonyStatus && ['emulatorCall', 'emulatorSms'].includes(action)) telephonyStatus.textContent = `提交失败：${error.message}`; } }
+async function loadDeviceTime() {
+  const output = $('#device-time-status');
+  if (!state.selectedSerial) { output.textContent = '请先选择设备。'; return; }
+  const request = beginTargetRequest('device-time');
+  try {
+    const item = await api(`/api/devices/${encodeURIComponent(request.serial)}/device-time`, { signal: request.signal });
+    if (!request.current()) return;
+    $('#device-time-output').innerHTML = `${resultField('当前时间', item.current)}${resultField('时区', item.timezone || '未提供')}${resultField('自动时间', item.autoTime ? '开启' : '关闭')}${resultField('自动时区', item.autoTimezone ? '开启' : '关闭')}${resultField('修改权限', item.isEmulator ? '模拟器：可修改' : '真机：只读')}`;
+    $('#auto-time').checked = item.autoTime;
+    $('#device-timezone').value = item.timezone || '';
+    output.textContent = item.isEmulator ? '模拟器可修改时间设置。' : '为避免影响真实设备，真机只提供时间查看。';
+    document.querySelectorAll('.time-controls button, .time-controls input').forEach((control) => control.disabled = !item.isEmulator);
+  } catch (error) { if (request.current()) output.textContent = error.message; }
+}
+async function updateDeviceTime(body) {
+  if (!state.selectedSerial) return;
+  const request = beginTargetRequest('device-time');
+  try {
+    const result = await api(`/api/devices/${encodeURIComponent(request.serial)}/device-time`, { method: 'POST', signal: request.signal, body: JSON.stringify(body) });
+    if (!request.current()) return;
+    $('#device-time-status').textContent = result.success ? '已应用设备时间设置。' : (result.stderr || '设置失败');
+    loadDeviceTime();
+  } catch (error) { if (request.current()) $('#device-time-status').textContent = error.message; }
+}
+async function loadQuickActions() {
+  const note = $('#quick-actions-note');
+  if (!state.selectedSerial) { note.textContent = '请先选择设备。'; return; }
+  const request = beginTargetRequest('quick-actions');
+  try {
+    const item = await api(`/api/devices/${encodeURIComponent(request.serial)}/quick-actions`, { signal: request.signal });
+    if (!request.current()) return;
+    $('#quick-volume').max = item.maxVolume;
+    $('#quick-volume').value = item.volume;
+    $('#quick-volume-value').textContent = `${item.volume} / ${item.maxVolume}`;
+    $('#emulator-telephony').classList.toggle('hidden', !item.isEmulator);
+    note.textContent = item.isEmulator ? '模拟器：支持模拟电话与短信。' : '真机：音量、屏幕与旋转可用；模拟电话与短信仅限模拟器。';
+  } catch (error) { if (request.current()) note.textContent = error.message; }
+}
+async function runQuickAction(action, extra = {}) {
+  if (!state.selectedSerial) return;
+  const serial = state.selectedSerial;
+  const output = $('#quick-actions-output');
+  const telephonyStatus = $('#emulator-telephony-status');
+  output.textContent = '正在执行…';
+  if (telephonyStatus && ['emulatorCall', 'emulatorSms'].includes(action)) telephonyStatus.textContent = '正在提交到模拟器…';
+  try {
+    const result = await api(`/api/devices/${encodeURIComponent(serial)}/quick-actions`, { method: 'POST', body: JSON.stringify({ action, ...extra }) });
+    if (state.selectedSerial !== serial) return;
+    output.textContent = result.success ? `操作完成\n${result.stdout || ''}` : `操作失败\n${result.stderr || result.stdout || ''}`;
+    if (telephonyStatus && ['emulatorCall', 'emulatorSms'].includes(action)) telephonyStatus.textContent = result.success ? (action === 'emulatorCall' ? `已向模拟器发起来自 ${extra.number} 的来电。` : `短信已提交到模拟器：${extra.number}`) : `提交失败：${result.stderr || result.stdout || '模拟器拒绝请求'}`;
+    if (result.success && ['volume', 'rotation'].includes(action)) loadQuickActions();
+  } catch (error) {
+    if (state.selectedSerial !== serial) return;
+    output.textContent = error.message;
+    if (telephonyStatus && ['emulatorCall', 'emulatorSms'].includes(action)) telephonyStatus.textContent = `提交失败：${error.message}`;
+  }
+}
 $('#quick-volume').oninput = () => { $('#quick-volume-value').textContent = $('#quick-volume').value; };
 $('#quick-volume').onchange = () => runQuickAction('volume', { value: Number($('#quick-volume').value) });
 $('#app-tab-device-actions').querySelectorAll('[data-quick-action]').forEach((button) => button.onclick = () => runQuickAction(button.dataset.quickAction, button.dataset.quickAction === 'emulatorSms' ? { number: $('#quick-phone').value.trim(), message: $('#quick-sms').value } : button.dataset.quickAction === 'emulatorCall' ? { number: $('#quick-phone').value.trim() } : {}));
 $('#app-tab-device-actions').querySelectorAll('[data-rotation]').forEach((button) => button.onclick = () => runQuickAction('rotation', { mode: button.dataset.rotation }));
 $('#apply-auto-time').onclick = () => updateDeviceTime({ action: 'auto', enabled: $('#auto-time').checked });
 $('#apply-timezone').onclick = () => updateDeviceTime({ action: 'timezone', timezone: $('#device-timezone').value.trim() });
-$('#apply-manual-time').onclick = () => { const value = $('#manual-device-time').value; if (!value) { $('#device-time-status').textContent = '请选择时间。'; return; } updateDeviceTime({ action: 'manual', value: value.replace(/[-:T]/g, '').replace(/(\d{8})(\d{6})/, '$1.$2') }); };
+function formatManualDeviceTime(value) {
+  const digits = String(value || '').replace(/[-:T]/g, '');
+  if (/^\d{12}$/.test(digits)) return `${digits.slice(0, 8)}.${digits.slice(8)}00`;
+  if (/^\d{14}$/.test(digits)) return `${digits.slice(0, 8)}.${digits.slice(8)}`;
+  return '';
+}
+$('#apply-manual-time').onclick = () => {
+  const formatted = formatManualDeviceTime($('#manual-device-time').value);
+  if (!formatted) { $('#device-time-status').textContent = '请选择时间。'; return; }
+  updateDeviceTime({ action: 'manual', value: formatted });
+};
 $('#app-tab-settings .settings-grid').insertAdjacentHTML('beforeend', '<button class="settings-card" data-system-setting="advertisingId"><b>◎ 广告 ID 设置</b><small>跳转 Google 广告设置（GAID），无需安装辅助 App</small></button>');
 $('#app-tab-settings').querySelectorAll('[data-system-setting]').forEach((button) => button.onclick = async () => {
   const output = $('#settings-output'); const target = button.dataset.systemSetting; const packageName = state.logPackage;
@@ -649,15 +833,20 @@ logMarkButton.onclick = () => {
 };
 logSnapshotButton.onclick = async () => {
   if (!state.selectedSerial) return;
+  const serial = state.selectedSerial;
+  const packageName = state.logPackage;
+  const liveLog = state.logLines.map((line) => line.type === 'marker' ? `[MARK] ${line.createdAt} ${line.raw}` : line.raw).join('\n');
   const original = logSnapshotButton.textContent; logSnapshotButton.disabled = true; logSnapshotButton.textContent = '正在导出…';
   try {
-    const deviceEvidence = await api(`/api/devices/${encodeURIComponent(state.selectedSerial)}/logcat/snapshot`, { method: 'POST', body: JSON.stringify({ packageName: state.logPackage, limit: 1000 }) });
-    const snapshot = { ...deviceEvidence, exportedAt: new Date().toISOString(), liveLog: state.logLines.map((line) => line.type === 'marker' ? `[MARK] ${line.createdAt} ${line.raw}` : line.raw).join('\n') };
+    const deviceEvidence = await api(`/api/devices/${encodeURIComponent(serial)}/logcat/snapshot`, { method: 'POST', body: JSON.stringify({ packageName, limit: 1000 }) });
+    const snapshot = { ...deviceEvidence, exportedAt: new Date().toISOString(), liveLog };
     const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' }); const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob); link.download = `adb-logcat-snapshot-${state.selectedSerial}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`; document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(link.href);
-    $('#log-status').textContent = '问题快照已导出：设备原始日志 + 当前网页实时日志';
-  } catch (error) { $('#log-status').textContent = `快照导出失败：${error.message}`; }
-  logSnapshotButton.disabled = false; logSnapshotButton.textContent = original;
+    const url = URL.createObjectURL(blob);
+    link.href = url; link.download = `adb-logcat-snapshot-${serial}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`; document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (state.selectedSerial === serial) $('#log-status').textContent = '问题快照已导出：设备原始日志 + 当前网页实时日志';
+  } catch (error) { if (state.selectedSerial === serial) $('#log-status').textContent = `快照导出失败：${error.message}`; }
+  finally { logSnapshotButton.disabled = false; logSnapshotButton.textContent = original; }
 };
 $('#flutter-noise-reduction').onchange = () => { if (state.logcatSource && $('#log-scope').value === 'flutter') { stopLogcat('已更新 Flutter 降噪规则'); toggleLogcat(); } };
 $('#logcat-list').onscroll = () => { const list = $('#logcat-list'); const follow = isLogAtBottom(list); if (follow !== state.logFollow) { state.logFollow = follow; list.classList.toggle('paused-follow', !follow); $('#log-substatus').textContent = follow ? '保留最近 20,000 行；自动跟随已恢复。' : '已暂停自动跟随；滚动到底部即可恢复。'; } };

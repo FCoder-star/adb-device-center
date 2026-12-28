@@ -104,54 +104,65 @@ Future<List<Map<String, Object?>>> _androidDevices() async {
   final adb = await _findExecutable('adb');
   if (adb == null) return [];
   final result = await _run(adb, const ['devices', '-l']);
-  final entries = <Map<String, Object?>>[];
-  for (final line in (result.stdout as String).split('\n').skip(1)) {
-    final parts = line.trim().split(RegExp(r'\s+'));
-    if (parts.length < 2 || parts.first.isEmpty) continue;
-    final serial = parts.first;
-    final state = parts[1];
-    final attributes = <String, String>{};
-    for (final part in parts.skip(2)) {
-      final separator = part.indexOf(':');
-      if (separator > 0)
-        attributes[part.substring(0, separator)] = part.substring(
-          separator + 1,
-        );
-    }
-    final isReady = state == 'device';
-    final properties = isReady
-        ? await _getProperties(adb, serial)
-        : <String, String>{};
-    final emulatorScore =
-        (serial.startsWith('emulator-') ? 40 : 0) +
-        (properties['ro.kernel.qemu'] == '1' ? 40 : 0) +
-        (properties['ro.boot.qemu'] == '1' ? 30 : 0);
-    final isEmulator = emulatorScore >= 40;
-    final avdName = isReady && isEmulator
-        ? (properties['ro.boot.qemu.avd_name'] ??
-              await _getEmulatorAvdName(adb, serial))
-        : null;
-    entries.add({
-      'serial': serial,
-      'state': state,
-      'model': attributes['model'] ?? properties['ro.product.model'] ?? '未知设备',
-      'product': attributes['product'] ?? properties['ro.product.device'],
-      'transport': attributes['transport_id'],
-      'connectionKind': androidConnectionKind(serial, emulator: isEmulator),
-      'physicalId': [properties['ro.serialno'], properties['ro.boot.serialno']].whereType<String>().where((value) => value.isNotEmpty && value != 'unknown').firstOrNull ?? serial,
-      'isEmulator': isEmulator,
-      'emulatorConfidence': emulatorScore,
-      'avdName': avdName,
-      'androidVersion': properties['ro.build.version.release'],
-      'osVersion': properties['ro.build.version.release'],
-      'sdk': properties['ro.build.version.sdk'],
-      'abi': properties['ro.product.cpu.abilist'],
-      'platform': 'android',
-      'kind': isEmulator ? 'emulator' : 'physical',
-      'capabilities': _androidCapabilities(isEmulator: isEmulator),
-    });
-  }
-  return entries;
+  final rawLines = (result.stdout as String)
+      .split('\n')
+      .skip(1)
+      .map((line) => line.trim().split(RegExp(r'\s+')))
+      .where((parts) => parts.length >= 2 && parts.first.isNotEmpty)
+      .toList();
+  return Future.wait(
+    rawLines.map((parts) async {
+      final serial = parts.first;
+      final state = parts[1];
+      final attributes = <String, String>{};
+      for (final part in parts.skip(2)) {
+        final separator = part.indexOf(':');
+        if (separator > 0) {
+          attributes[part.substring(0, separator)] = part.substring(
+            separator + 1,
+          );
+        }
+      }
+      final isReady = state == 'device';
+      final properties = isReady
+          ? await _getProperties(adb, serial)
+          : <String, String>{};
+      final emulatorScore =
+          (serial.startsWith('emulator-') ? 40 : 0) +
+          (properties['ro.kernel.qemu'] == '1' ? 40 : 0) +
+          (properties['ro.boot.qemu'] == '1' ? 30 : 0);
+      final isEmulator = emulatorScore >= 40;
+      final avdName = isReady && isEmulator
+          ? (properties['ro.boot.qemu.avd_name'] ??
+                await _getEmulatorAvdName(adb, serial))
+          : null;
+      return <String, Object?>{
+        'serial': serial,
+        'state': state,
+        'model':
+            attributes['model'] ?? properties['ro.product.model'] ?? '未知设备',
+        'product': attributes['product'] ?? properties['ro.product.device'],
+        'transport': attributes['transport_id'],
+        'connectionKind': androidConnectionKind(serial, emulator: isEmulator),
+        'physicalId':
+            [properties['ro.serialno'], properties['ro.boot.serialno']]
+                .whereType<String>()
+                .where((value) => value.isNotEmpty && value != 'unknown')
+                .firstOrNull ??
+            serial,
+        'isEmulator': isEmulator,
+        'emulatorConfidence': emulatorScore,
+        'avdName': avdName,
+        'androidVersion': properties['ro.build.version.release'],
+        'osVersion': properties['ro.build.version.release'],
+        'sdk': properties['ro.build.version.sdk'],
+        'abi': properties['ro.product.cpu.abilist'],
+        'platform': 'android',
+        'kind': isEmulator ? 'emulator' : 'physical',
+        'capabilities': _androidCapabilities(isEmulator: isEmulator),
+      };
+    }),
+  );
 }
 
 Future<List<Map<String, Object?>>> _iosSimulatorDevices({
@@ -408,8 +419,12 @@ Future<Map<String, Object?>> _startEmulator(Map<String, dynamic> body) async {
     throw ArgumentError('AVD 名称无效');
   final emulator = await _findEmulator();
   if (emulator == null) throw StateError('未找到 Android Emulator');
-  final list = await _emulators();
-  final avds = (list['avds'] as List<Object?>? ?? const []).cast<String>();
+  final listed = await _run(emulator, const ['-list-avds']);
+  final avds = (listed.stdout as String)
+      .split('\n')
+      .map((item) => item.trim())
+      .where((item) => item.isNotEmpty)
+      .toList();
   if (!avds.contains(avd)) throw ArgumentError('AVD 不存在或不可用');
   final args = ['-avd', avd, if (coldBoot) '-no-snapshot-load'];
   final process = await Process.start(
@@ -500,14 +515,31 @@ Future<Map<String, Object?>> _setClipboard(
       'pbcopy',
       _iosUdid(serial),
     ], runInShell: false);
-    process.stdin.write(text);
-    await process.stdin.close();
-    final stderr = await process.stderr.transform(utf8.decoder).join();
-    final exitCode = await process.exitCode;
+    unawaited(process.stdout.drain<void>());
+    final stderrFuture = process.stderr
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join();
+    try {
+      process.stdin.write(text);
+      await process.stdin.close();
+    } catch (_) {
+      // Child exited before consuming stdin; exit code and stderr report the failure.
+    }
+    final exitCode = await process.exitCode.timeout(
+      const Duration(seconds: 10),
+      onTimeout: () {
+        process.kill(ProcessSignal.sigkill);
+        return 124;
+      },
+    );
+    final stderrText = await stderrFuture.timeout(
+      const Duration(milliseconds: 250),
+      onTimeout: () => '写入剪贴板超时',
+    );
     return {
       'success': exitCode == 0,
       'supported': true,
-      'stderr': stderr,
+      'stderr': stderrText,
       'note': 'iOS Simulator 剪贴板',
     };
   }
@@ -521,7 +553,7 @@ Future<Map<String, Object?>> _setClipboard(
     'cmd',
     'clipboard',
     'set',
-    text,
+    _shellQuote(text),
   ]);
   final combined = '${result.stdout}\n${result.stderr}';
   final supported =
@@ -552,6 +584,9 @@ Future<bool> _isEmulator(String serial) async {
 
 Future<Map<String, Object?>> _deviceTime(String serial) async {
   _validateSerial(serial);
+  if (_isIosSimulator(serial)) {
+    throw UnsupportedError('设备时间查看与修改当前仅支持 Android');
+  }
   final adb = await _requireAdb();
   final results = await Future.wait([
     _run(adb, ['-s', serial, 'shell', 'date', '+%Y-%m-%d %H:%M:%S %Z']),
@@ -588,6 +623,10 @@ Future<Map<String, Object?>> _setDeviceTime(
   Map<String, dynamic> body,
   String serial,
 ) async {
+  _validateSerial(serial);
+  if (_isIosSimulator(serial)) {
+    throw UnsupportedError('设备时间修改当前仅支持 Android 模拟器');
+  }
   if (!await _isEmulator(serial))
     throw ArgumentError('为避免影响真实设备，设备时间修改仅支持模拟器；真机可只读查看。');
   final action = body['action'] as String?;
@@ -607,7 +646,7 @@ Future<Map<String, Object?>> _setDeviceTime(
     ];
   } else if (action == 'timezone') {
     final zone = body['timezone'] as String?;
-    if (zone == null || !RegExp(r'^[A-Za-z_+\-/]{1,80}$').hasMatch(zone))
+    if (zone == null || !RegExp(r'^[A-Za-z0-9_+\-/]{1,80}$').hasMatch(zone))
       throw ArgumentError('时区格式无效，例如 Asia/Shanghai');
     args = ['-s', serial, 'shell', 'setprop', 'persist.sys.timezone', zone];
   } else if (action == 'manual') {

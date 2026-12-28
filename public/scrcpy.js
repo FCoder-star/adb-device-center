@@ -113,10 +113,11 @@ async function runScrcpy(action) {
   } catch (error) { if (serial === state.selectedSerial) $('#scrcpy-message').textContent = error.message; }
   finally {
     scrcpyPending.delete(serial);
-    // Preserve request errors until the next status refresh.
-    const message = $('#scrcpy-message').textContent;
+    // Preserve request errors for the active device until the next status refresh.
+    const sameDevice = serial === state.selectedSerial;
+    const message = sameDevice ? $('#scrcpy-message').textContent : null;
     renderScrcpy();
-    $('#scrcpy-message').textContent = message;
+    if (sameDevice && message != null) $('#scrcpy-message').textContent = message;
   }
 }
 $('#scrcpy-form').onsubmit = (event) => { event.preventDefault(); runScrcpy('start'); };
@@ -131,4 +132,5 @@ $('#scrcpy-install').onclick = async () => {
   catch (error) { scrcpyInstallation = { ...scrcpyInstallation, status: 'failed', error: error.message }; }
   finally { scrcpyInstallPending = false; renderScrcpy(); }
 };
+onTargetChange(() => renderScrcpy());
 setInterval(() => { if (!document.hidden && !$('#app-debug-panel').classList.contains('hidden') && !$('#app-tab-scrcpy').classList.contains('hidden')) refreshScrcpy(); }, 1500);

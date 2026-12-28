@@ -17,13 +17,27 @@ Future<String?> artifactExecutable(String name) async {
   return null;
 }
 
+int _compareVersionDirs(Directory a, Directory b) {
+  final aName = a.uri.pathSegments.where((s) => s.isNotEmpty).last;
+  final bName = b.uri.pathSegments.where((s) => s.isNotEmpty).last;
+  final aParts = RegExp(r'\d+').allMatches(aName).map((m) => int.parse(m.group(0)!)).toList();
+  final bParts = RegExp(r'\d+').allMatches(bName).map((m) => int.parse(m.group(0)!)).toList();
+  final count = aParts.length > bParts.length ? aParts.length : bParts.length;
+  for (var i = 0; i < count; i++) {
+    final left = i < aParts.length ? aParts[i] : 0;
+    final right = i < bParts.length ? bParts[i] : 0;
+    if (left != right) return right.compareTo(left);
+  }
+  return bName.compareTo(aName);
+}
+
 Future<String> androidBuildTool(String name) async {
   final home = Platform.environment['HOME'];
   for (final root in [Platform.environment['ANDROID_SDK_ROOT'], Platform.environment['ANDROID_HOME'], if (home != null) '$home/Library/Android/sdk', if (home != null) '$home/Android/Sdk']) {
-    if (root == null) continue;
+    if (root == null || root.isEmpty) continue;
     final directory = Directory('$root/build-tools');
     if (!directory.existsSync()) continue;
-    final versions = directory.listSync().whereType<Directory>().toList()..sort((a, b) => b.path.compareTo(a.path));
+    final versions = directory.listSync().whereType<Directory>().toList()..sort(_compareVersionDirs);
     for (final version in versions) {
       if (File('${version.path}/$name').existsSync()) return '${version.path}/$name';
     }
@@ -39,8 +53,9 @@ Future<ProcessResult> runBundletool(List<String> arguments, {Duration timeout = 
   final root = File(Platform.script.toFilePath()).parent.parent.path;
   final jar = Platform.environment['BUNDLETOOL_JAR'] ?? '$root/.device-center/tools/bundletool.jar';
   if (!File(jar).existsSync()) throw StateError('AAB 转换需要 bundletool。可运行 brew install bundletool，或将官方 bundletool-all.jar 放到项目 .device-center/tools/bundletool.jar。');
+  final javaHome = Platform.environment['JAVA_HOME'];
   String? java;
-  for (final path in ['${Platform.environment['JAVA_HOME']}/bin/java', '/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java']) {
+  for (final path in [if (javaHome != null && javaHome.isNotEmpty) '$javaHome/bin/java', '/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java']) {
     if (File(path).existsSync()) { java = path; break; }
   }
   java ??= await artifactExecutable('java');
@@ -101,7 +116,12 @@ class AndroidArtifacts {
   }
   Future<void> close() async {
     _cleanup.cancel();
-    for (final item in _prepared.values) { if (!item.busy && item.directory.existsSync()) await item.directory.delete(recursive: true); }
+    for (final entry in _prepared.entries.toList()) {
+      if (!entry.value.busy && entry.value.directory.existsSync()) {
+        await entry.value.directory.delete(recursive: true);
+      }
+      _prepared.remove(entry.key);
+    }
   }
 
   Future<List<String>> signatures(String path) async {
@@ -144,10 +164,17 @@ class AndroidArtifacts {
       final filename = localPath ?? Uri.decodeComponent(request.headers.value('x-file-name') ?? '');
       final aab = filename.toLowerCase().endsWith('.aab');
       if (!aab && !filename.toLowerCase().endsWith('.apk')) throw ArgumentError('请选择 APK 或 AAB 文件');
+      File? localFile;
+      if (localPath != null) {
+        localFile = File(localPath);
+        if (!localFile.existsSync() || localFile.statSync().type != FileSystemEntityType.file) {
+          throw ArgumentError('本地安装包文件不存在或不可读取');
+        }
+      }
       directory = await Directory.systemTemp.createTemp('device-center-package-');
       final upload = File('${directory.path}/source.${aab ? 'aab' : 'apk'}');
-      final stream = localPath == null ? request : File(localPath).openRead();
-      await writeUpload(stream, upload, contentLength: localPath == null ? request.contentLength : await File(localPath).length());
+      final stream = localFile == null ? request : localFile.openRead();
+      await writeUpload(stream, upload, contentLength: localFile == null ? request.contentLength : await localFile.length());
       var apk = upload;
       if (aab) {
         final key = File('${Platform.environment['HOME']}/.android/debug.keystore');
@@ -180,9 +207,8 @@ class AndroidArtifacts {
       final previous = metadata['installed'] as Map<String, Object?>;
       metadata['comparison'] = compareApkVersions(metadata['versionCode'] as String, previous['versionCode'] as String?);
       metadata['signatureMatch'] = previous['signatures'] == null ? null : jsonEncode(previous['signatures']) == jsonEncode(metadata['signatures']);
-      metadata['sourceType'] = aab ? 'aab' : 'apk';
-      metadata['filename'] = filename.split(RegExp(r'[/\\]')).last;
-      final token = List.generate(24, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      final rng = Random.secure();
+      final token = List.generate(24, (_) => rng.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
       _prepared[token] = _PreparedApk(directory, apk, serial, metadata);
       return {'token': token, 'serial': serial, ...metadata};
     } catch (_) { if (directory != null && directory.existsSync()) await directory.delete(recursive: true); rethrow; }

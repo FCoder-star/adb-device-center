@@ -8,7 +8,6 @@ function showTransfer(serial, focus) {
   $('#push-hint').textContent = ios ? '文件写入所选应用的沙盒；请先选择目标应用。' : '支持多选，或将文件拖到页面上直接推送至公共 Download 目录。同名文件会覆盖，单文件最大 1 GiB。';
   $('#pull-path').closest('label').firstChild.textContent = ios ? '应用沙盒文件路径' : '设备文件路径';
   $('#open-file-browser').textContent = '浏览设备文件';
-  $('#install-form button[type="submit"]').textContent = '安装到设备';
   $('#pull-path').value = ios ? 'Documents/' : '/sdcard/Download/';
   $('#install-form h2').textContent = ios ? '安装 Simulator App' : '解析 APK / AAB 并安装';
   $('#install-file').accept = ios ? '.zip,application/zip' : '.apk,.aab,application/vnd.android.package-archive';
@@ -76,7 +75,7 @@ function openFilePush() {
   $('#app-debug-device').textContent = `目标：${selectedDevice().model || state.selectedSerial}`;
   applyDeviceCapabilities();
   selectAppTab('files');
-  if (isIosDevice()) loadApps();
+  if (isIosDevice() && state.appsSerial !== state.selectedSerial && !state.appsLoading) loadApps();
   return true;
 }
 
@@ -135,7 +134,7 @@ async function downloadFile(event) {
   try {
     const parameters = new URLSearchParams({ path: remotePath, ...(isIosDevice() ? { package: state.logPackage } : {}) });
     const response = await fetch(`/api/devices/${encodeURIComponent(state.transferSerial)}/files/pull?${parameters}`);
-    if (!response.ok) { const error = await response.json(); throw new Error(error.error || '下载失败'); }
+    if (!response.ok) throw new Error(await readErrorMessage(response, '下载失败'));
     const blob = await response.blob();
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -156,8 +155,8 @@ async function installApk(event) {
   output.textContent = `正在安装 ${localPath || file.name}…`;
   try {
     const result = localPath
-      ? await api(`/api/devices/${encodeURIComponent(request.serial)}/apps/install-local`, { method: 'POST', body: JSON.stringify({ localPath, replaceExisting: $('#replace-existing').checked }) })
-      : await api(`/api/devices/${encodeURIComponent(request.serial)}/apps/install`, { method: 'POST', headers: { 'X-File-Name': encodeURIComponent(file.name), 'X-Replace-Existing': String($('#replace-existing').checked) }, body: file });
+      ? await api(`/api/devices/${encodeURIComponent(request.serial)}/apps/install-local`, { method: 'POST', signal: request.signal, body: JSON.stringify({ localPath, replaceExisting: $('#replace-existing').checked }) })
+      : await api(`/api/devices/${encodeURIComponent(request.serial)}/apps/install`, { method: 'POST', signal: request.signal, headers: { 'X-File-Name': encodeURIComponent(file.name), 'X-Replace-Existing': String($('#replace-existing').checked) }, body: file });
     if (result.success && localPath) rememberApkPath(localPath);
     if (!request.current()) return;
     output.textContent = result.success ? `安装成功\n${result.stdout}` : `安装失败\n${result.stdout}\n${result.stderr}`;
@@ -165,7 +164,10 @@ async function installApk(event) {
 }
 
 function recentApkPaths() {
-  try { return JSON.parse(localStorage.getItem('adb-device-center.recent-apk-paths') || '[]'); } catch (_) { return []; }
+  try {
+    const items = JSON.parse(localStorage.getItem('adb-device-center.recent-apk-paths') || '[]');
+    return Array.isArray(items) ? items.filter((item) => typeof item === 'string') : [];
+  } catch (_) { return []; }
 }
 
 function renderRecentApkPaths() {
@@ -174,7 +176,7 @@ function renderRecentApkPaths() {
 
 function rememberApkPath(path) {
   const paths = [path, ...recentApkPaths().filter((item) => item !== path)].slice(0, 5);
-  localStorage.setItem('adb-device-center.recent-apk-paths', JSON.stringify(paths));
+  try { localStorage.setItem('adb-device-center.recent-apk-paths', JSON.stringify(paths)); } catch (_) {}
   renderRecentApkPaths();
 }
 

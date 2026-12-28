@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'process_runner.dart';
 
 class ScrcpySession {
   ScrcpySession(this.serial, this.options);
@@ -33,16 +34,8 @@ class ScrcpyManager {
   final sessions = <String, ScrcpySession>{};
   bool closing = false;
 
-  Future<ProcessResult> probe(String executable, List<String> args) async {
-    final process = await Process.start(executable, args, runInShell: false);
-    final out = process.stdout.transform(utf8.decoder).join();
-    final err = process.stderr.transform(utf8.decoder).join();
-    final code = await process.exitCode.timeout(const Duration(seconds: 8), onTimeout: () {
-      process.kill(ProcessSignal.sigkill);
-      return 124;
-    });
-    return ProcessResult(process.pid, code, await out, await err);
-  }
+  Future<ProcessResult> probe(String executable, List<String> args) =>
+      runProcess(executable, args, timeout: const Duration(seconds: 8));
 
   Future<Map<String, Object?>> health() async {
     final path = await findExecutable();

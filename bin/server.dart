@@ -300,12 +300,24 @@ final _catalog = <CommandDefinition>[
 ];
 
 Future<void> main() async {
-  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, _port);
+  final requestedPort =
+      int.tryParse(Platform.environment['DEVICE_CENTER_PORT'] ?? '') ?? _port;
+  final server = await HttpServer.bind(
+    InternetAddress.loopbackIPv4,
+    requestedPort,
+  );
   var shuttingDown = false;
   Future<void> shutdown(ProcessSignal signal) async {
     if (shuttingDown) return;
     shuttingDown = true;
-    await _scrcpyInstaller.task;
+    final installerTask = _scrcpyInstaller.task;
+    if (installerTask != null) {
+      await installerTask.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () {},
+      );
+    }
+    await _closeRecordings();
     await _testWorkflow.close();
     await _androidArtifacts.close();
     await _scrcpy.close();
@@ -313,8 +325,10 @@ Future<void> main() async {
     exit(0);
   }
   ProcessSignal.sigint.watch().listen(shutdown);
-  ProcessSignal.sigterm.watch().listen(shutdown);
-  stdout.writeln('Device Center: http://127.0.0.1:$_port');
+  if (!Platform.isWindows) {
+    ProcessSignal.sigterm.watch().listen(shutdown);
+  }
+  stdout.writeln('Device Center: http://127.0.0.1:${server.port}');
   await for (final request in server) {
     unawaited(_handle(request));
   }
@@ -326,9 +340,10 @@ Future<Map<String, Object>> _executeCommand(Map<String, dynamic> body) async {
   final definition = _catalog.where((item) => item.id == id).firstOrNull;
   if (definition == null) throw ArgumentError('不允许执行该命令');
   final commandId = id!;
-  if (serial == null || !RegExp(r'^[A-Za-z0-9._:-]+$').hasMatch(serial)) {
+  if (serial == null) {
     throw ArgumentError('设备序列号无效');
   }
+  _validateSerial(serial);
   if (_isIosSimulator(serial)) {
     throw UnsupportedError('Android 硬件检测命令不适用于 iOS Simulator');
   }
@@ -381,6 +396,20 @@ List<int> _pngPayload(List<int> bytes) {
   return bytes;
 }
 
+final _executableCache = <String, String>{};
+
+List<String> _androidSdkRoots() {
+  final home = Platform.environment['HOME'];
+  return <String?>[
+    Platform.environment['ANDROID_SDK_ROOT'],
+    Platform.environment['ANDROID_HOME'],
+    if (home != null)
+      '$home${Platform.pathSeparator}Library${Platform.pathSeparator}Android${Platform.pathSeparator}sdk',
+    if (home != null)
+      '$home${Platform.pathSeparator}Android${Platform.pathSeparator}Sdk',
+  ].whereType<String>().where((root) => root.isNotEmpty).toList();
+}
+
 Future<String> _requireAdb() async {
   final adb = await _findExecutable('adb');
   if (adb == null)
@@ -389,13 +418,22 @@ Future<String> _requireAdb() async {
 }
 
 Future<String?> _findExecutable(String name) async {
+  final cached = _executableCache[name];
+  if (cached != null && File(cached).existsSync()) return cached;
   final fromPath = await _which(name);
-  if (fromPath != null) return fromPath;
-  final home = Platform.environment['HOME'];
-  if (home == null) return null;
-  final path =
-      '$home${Platform.pathSeparator}Library${Platform.pathSeparator}Android${Platform.pathSeparator}sdk${Platform.pathSeparator}platform-tools${Platform.pathSeparator}$name';
-  return File(path).existsSync() ? path : null;
+  if (fromPath != null && fromPath.isNotEmpty) {
+    _executableCache[name] = fromPath;
+    return fromPath;
+  }
+  for (final root in _androidSdkRoots()) {
+    final path =
+        '$root${Platform.pathSeparator}platform-tools${Platform.pathSeparator}$name';
+    if (File(path).existsSync()) {
+      _executableCache[name] = path;
+      return path;
+    }
+  }
+  return null;
 }
 
 Future<bool> _simctlAvailable() async {
@@ -447,28 +485,32 @@ Future<Object?> _plistToJson(String plist) async {
 }
 
 Future<String?> _findEmulator() async {
+  final cached = _executableCache['emulator'];
+  if (cached != null && File(cached).existsSync()) return cached;
   final fromPath = await _which('emulator');
-  if (fromPath != null) return fromPath;
-  final roots =
-      <String?>[
-        Platform.environment['ANDROID_SDK_ROOT'],
-        Platform.environment['ANDROID_HOME'],
-      ].followedBy(<String?>[
-        Platform.environment['HOME'] == null
-            ? null
-            : '${Platform.environment['HOME']}${Platform.pathSeparator}Library${Platform.pathSeparator}Android${Platform.pathSeparator}sdk',
-      ]).whereType<String>();
-  for (final root in roots) {
+  if (fromPath != null && fromPath.isNotEmpty) {
+    _executableCache['emulator'] = fromPath;
+    return fromPath;
+  }
+  for (final root in _androidSdkRoots()) {
     final candidate =
         '$root${Platform.pathSeparator}emulator${Platform.pathSeparator}emulator';
-    if (File(candidate).existsSync()) return candidate;
+    if (File(candidate).existsSync()) {
+      _executableCache['emulator'] = candidate;
+      return candidate;
+    }
   }
   return null;
 }
 
 Future<String?> _which(String executable) async {
-  final result = await Process.run('which', [executable]);
-  return result.exitCode == 0 ? (result.stdout as String).trim() : null;
+  final result = await _run('which', [executable]);
+  if (result.exitCode != 0) return null;
+  final lines = (result.stdout as String)
+      .split('\n')
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty);
+  return lines.firstOrNull;
 }
 
 Future<ProcessResult> _run(

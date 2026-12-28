@@ -54,9 +54,10 @@ function permissionTarget() {
 }
 function permissionKey(target = permissionTarget()) { return target ? `${target.serial}/${target.packageName}` : ''; }
 function permissionUrl(target) { return `/api/devices/${encodeURIComponent(target.serial)}/apps/${encodeURIComponent(target.packageName)}/permissions`; }
+function isResettingApplication() { return typeof resettingApplication !== 'undefined' && resettingApplication; }
 function renderPermissionControls() {
   const target = permissionTarget();
-  const busy = permissionBusy || resettingApplication;
+  const busy = permissionBusy || isResettingApplication();
   $('#permissions-refresh').disabled = !target || busy || permissionLoading;
   $('#permissions-settings').disabled = !target || busy;
   const shortcutDeviceReady = state.selectedSerial && !isIosDevice() && selectedDevice()?.state === 'device';
@@ -122,7 +123,7 @@ async function refreshAppPermissions() {
 }
 async function changeAppPermission(action, permission) {
   const target = permissionTarget(), snapshot = permissionSnapshot;
-  if (!target || !snapshot || permissionBusy || resettingApplication || permissionLoading || permissionKey(snapshot) !== permissionKey(target)) return;
+  if (!target || !snapshot || permissionBusy || isResettingApplication() || permissionLoading || permissionKey(snapshot) !== permissionKey(target)) return;
   const labels = { grant: '授权', revoke: '撤销权限', reset: '重置权限申请', resetAll: '重置全部可调整的权限申请' };
   const effect = action === 'grant' ? '将授予此权限。' : action === 'revoke' ? '将撤销此权限，应用进程可能退出。' : '将撤销授权并清除用户选择标记，应用进程可能退出；不保证所有场景都能重新弹窗。';
   if (!confirm(`${labels[action]}\n设备：${target.serial}\n应用：${target.packageName}\nAndroid 用户：${snapshot.userId}\n${permission || '范围：当前应用所有可调整的运行时权限'}\n\n${effect}\n保留登录状态和本地数据，确定继续？`)) return;
@@ -148,7 +149,7 @@ $('#permissions-refresh').onclick = refreshAppPermissions;
 $('#permissions-refresh-apps').onclick = async () => { await loadApps(); syncPermissionTarget(); };
 $('#permissions-reset-all').onclick = () => changeAppPermission('resetAll');
 async function openPermissionSetting(setting) {
-  if (permissionBusy || resettingApplication) return;
+  if (permissionBusy || isResettingApplication()) return;
   const output = $(setting === 'permissions' ? '#permissions-status' : '#permissions-shortcut-status');
   const target = setting === 'advertisingId' && state.selectedSerial && !isIosDevice() && selectedDevice()?.state === 'device'
     ? { serial: state.selectedSerial, packageName: '' } : permissionTarget();

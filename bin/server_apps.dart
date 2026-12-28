@@ -1,5 +1,25 @@
 part of 'server.dart';
 
+Future<List<T>> _mapConcurrent<I, T>(
+  List<I> items,
+  int concurrency,
+  Future<T> Function(I item) task,
+) async {
+  if (items.isEmpty) return <T>[];
+  final results = List<T?>.filled(items.length, null);
+  var nextIndex = 0;
+  final workerCount = concurrency < items.length ? concurrency : items.length;
+  Future<void> worker() async {
+    while (true) {
+      final index = nextIndex++;
+      if (index >= items.length) return;
+      results[index] = await task(items[index]);
+    }
+  }
+  await Future.wait(List.generate(workerCount, (_) => worker()));
+  return results.cast<T>();
+}
+
 Future<List<Map<String, Object?>>> _apps(String serial) async {
   if (_isIosSimulator(serial)) return _iosApps(serial);
   _validateSerial(serial);
@@ -17,7 +37,7 @@ Future<List<Map<String, Object?>>> _apps(String serial) async {
     '-f',
     '-i',
   ]);
-  if (result.exitCode != 0)
+  if (result.exitCode != 0) {
     result = await _run(adb, [
       '-s',
       serial,
@@ -26,25 +46,48 @@ Future<List<Map<String, Object?>>> _apps(String serial) async {
       'list',
       'packages',
       '-3',
+      '-f',
     ]);
-  final apps = <Map<String, Object?>>[];
+  }
+  final parsed = <({String packageName, String? apkPath, String? installer, String? uid})>[];
+  final withPathPattern = RegExp(
+    r'^package:(.+?)=([A-Za-z0-9_.]+)(?:\s+installer=(\S+))?(?:\s+uid:(\d+))?$',
+  );
+  final simplePattern = RegExp(r'^package:([A-Za-z0-9_.]+)$');
   for (final line in (result.stdout as String).split('\n')) {
-    final match = RegExp(
-      r'^package:(.+?)=([A-Za-z0-9_.]+)(?:\s+installer=(\S+))?(?:\s+uid:(\d+))?$',
-    ).firstMatch(line.trim());
-    if (match == null) continue;
-    final packageName = match.group(2)!;
-    final details = await _appDetails(serial, packageName);
-    apps.add({
-      'packageName': packageName,
-      'apkPath': match.group(1),
-      'installer': match.group(3),
-      'uid': match.group(4),
+    final trimmed = line.trim();
+    final match = withPathPattern.firstMatch(trimmed);
+    if (match != null) {
+      parsed.add((
+        packageName: match.group(2)!,
+        apkPath: match.group(1),
+        installer: match.group(3),
+        uid: match.group(4),
+      ));
+      continue;
+    }
+    final simple = simplePattern.firstMatch(trimmed);
+    if (simple != null) {
+      parsed.add((
+        packageName: simple.group(1)!,
+        apkPath: null,
+        installer: null,
+        uid: null,
+      ));
+    }
+  }
+  final apps = await _mapConcurrent(parsed, 8, (entry) async {
+    final details = await _appDetails(serial, entry.packageName);
+    return <String, Object?>{
+      'packageName': entry.packageName,
+      'apkPath': entry.apkPath,
+      'installer': entry.installer,
+      'uid': entry.uid,
       'versionName': details['versionName'],
       'versionCode': details['versionCode'],
       'debuggable': details['debuggable'],
-    });
-  }
+    };
+  });
   apps.sort(
     (left, right) => (left['packageName'] as String).compareTo(
       right['packageName'] as String,
@@ -356,7 +399,7 @@ Future<Map<String, Object?>> _deepLink(
     '-a',
     action,
     '-d',
-    url,
+    _shellQuote(url),
     if (packageName != null && packageName.isNotEmpty) ...['-p', packageName],
   ];
   final result = await _run(adb, arguments);
@@ -376,8 +419,7 @@ Future<Map<String, Object?>> _deepLink(
   };
 }
 
-String _shellQuote(String value) =>
-    "'${value.replaceAll("'", "'\\'\"'\"'\\'")}'";
+String _shellQuote(String value) => "'${value.replaceAll("'", r"'\''")}'";
 
 Future<Map<String, Object?>> _inputText(
   Map<String, dynamic> body,

@@ -54,10 +54,11 @@ function acceptComparisonDrop(files, side) {
 }
 function renderApkComparison(a, b) {
   const list = (values, fallback = '无') => values?.length ? values.join('\n') : fallback;
+  const formatBytes = (value) => Number.isFinite(value) ? `${value.toLocaleString()} 字节` : '未知';
   const fields = [
     ['文件', a.filename, b.filename], ['包名', a.packageName, b.packageName], ['应用名称', a.label, b.label],
     ['版本名称', a.versionName, b.versionName], ['版本号', a.versionCode, b.versionCode],
-    ['文件大小', `${a.sizeBytes.toLocaleString()} 字节`, `${b.sizeBytes.toLocaleString()} 字节`],
+    ['文件大小', formatBytes(a.sizeBytes), formatBytes(b.sizeBytes)],
     ['文件 SHA-256', a.sha256 || '未计算', b.sha256 || '未计算'],
     ['最低 SDK', a.minSdk, b.minSdk], ['目标 SDK', a.targetSdk, b.targetSdk],
     ['原生库架构', list(a.abis, '无原生库架构声明'), list(b.abis, '无原生库架构声明')],
@@ -68,8 +69,12 @@ function renderApkComparison(a, b) {
   const common = (a.permissions || []).filter((value) => (b.permissions || []).includes(value));
   let version = '包名不同：这是两个不同应用，不判断升级或降级。';
   if (a.packageName === b.packageName) {
-    const delta = BigInt(b.versionCode) - BigInt(a.versionCode);
-    version = delta > 0n ? 'B 的版本号更高。' : delta < 0n ? 'B 的版本号更低，属于降级版本。' : '两份 APK 的版本号相同。';
+    if (/^\d+$/.test(String(a.versionCode ?? '')) && /^\d+$/.test(String(b.versionCode ?? ''))) {
+      const delta = BigInt(b.versionCode) - BigInt(a.versionCode);
+      version = delta > 0n ? 'B 的版本号更高。' : delta < 0n ? 'B 的版本号更低，属于降级版本。' : '两份 APK 的版本号相同。';
+    } else {
+      version = '无法比较版本号。';
+    }
   }
   const sameSignature = JSON.stringify(a.signatures) === JSON.stringify(b.signatures);
   $('#apk-compare-result').innerHTML = `<p class="scrcpy-note">${escapeHtml(version)} ${sameSignature ? '签名证书一致。' : '签名证书不同，通常不能互相覆盖安装；签名轮换兼容性由 Android 校验。'}</p><table><thead><tr><th>项目</th><th>APK A · 基准包</th><th>APK B · 对比包</th></tr></thead><tbody>${fields.map(([name, left, right]) => `<tr class="${left !== right ? 'apk-difference' : ''}"><th>${escapeHtml(name)}${left !== right ? '（不同）' : ''}</th><td>${escapeHtml(left ?? '未声明')}</td><td>${escapeHtml(right ?? '未声明')}</td></tr>`).join('')}</tbody></table><h3>权限变化（B 相对 A）</h3><p>新增 ${added.length} 项 · 移除 ${removed.length} 项 · 共同 ${common.length} 项</p><div class="transfer-grid"><section><strong>新增权限</strong><pre>${escapeHtml(list(added))}</pre></section><section><strong>移除权限</strong><pre>${escapeHtml(list(removed))}</pre></section></div><details><summary>共同声明的权限（${common.length}）</summary><pre>${escapeHtml(list(common))}</pre></details>`;
@@ -97,12 +102,20 @@ function packageControls(busy) {
   packageBusy = busy;
   ['package-prepare', 'package-install', 'package-discard', 'package-file', 'package-local', 'package-replace', 'package-downgrade'].forEach((id) => $(`#${id}`).disabled = busy);
 }
-async function discardPreparedPackage() {
+async function discardPreparedPackage({ bestEffort = false } = {}) {
   if (!preparedPackage) return;
-  await api(`/api/devices/${encodeURIComponent(preparedPackage.serial)}/packages/discard`, { method: 'POST', body: JSON.stringify({ token: preparedPackage.token }) });
-  preparedPackage = null;
-  $('#package-preview').classList.add('hidden');
-  $('#package-install-controls').classList.add('hidden');
+  const current = preparedPackage;
+  try {
+    await api(`/api/devices/${encodeURIComponent(current.serial)}/packages/discard`, { method: 'POST', body: JSON.stringify({ token: current.token }) });
+  } catch (error) {
+    if (!bestEffort) throw error;
+  } finally {
+    if (preparedPackage === current) {
+      preparedPackage = null;
+      $('#package-preview').classList.add('hidden');
+      $('#package-install-controls').classList.add('hidden');
+    }
+  }
 }
 async function prepareAndroidPackage(file, localPath = '') {
   if (packageBusy) { notifyFilePush('正在解析或安装，请等待当前任务完成。'); return; }
@@ -119,7 +132,7 @@ async function prepareAndroidPackage(file, localPath = '') {
   const output = $('#package-output');
   output.textContent = `目标：${device.model || serial} (${serial})\n正在上传并解析 ${filename}，读取已装版本和签名…${/\.aab$/i.test(filename) ? '\nAAB 转换可能需要几分钟，请等待。' : ''}`;
   try {
-    await discardPreparedPackage();
+    await discardPreparedPackage({ bestEffort: true });
     const result = localPath
       ? await api(`/api/devices/${encodeURIComponent(serial)}/packages/prepare-local`, { method: 'POST', body: JSON.stringify({ localPath }) })
       : await api(`/api/devices/${encodeURIComponent(serial)}/packages/prepare`, { method: 'POST', headers: { 'X-File-Name': encodeURIComponent(file.name) }, body: file });
@@ -147,7 +160,7 @@ $('#package-install').onclick = async () => {
   try {
     const result = await api(`/api/devices/${encodeURIComponent(preparedPackage.serial)}/packages/install`, { method: 'POST', body: JSON.stringify({ token: preparedPackage.token, replace: $('#package-replace').checked, allowDowngrade: $('#package-downgrade').checked }) });
     $('#package-output').textContent = `${result.hint}\n${result.output}`;
-    if (result.success) { await discardPreparedPackage(); if (!isIosDevice()) loadApps(); }
+    if (result.success) { await discardPreparedPackage({ bestEffort: true }); if (!isIosDevice()) loadApps(); }
   } catch (error) { $('#package-output').textContent = error.message; }
   finally { packageControls(false); }
 };
@@ -156,7 +169,7 @@ function updateIncidentTarget() { $('#incident-target').textContent = `设备：
 $('#app-target-package').addEventListener('change', updateIncidentTarget);
 $('#incident-form').onsubmit = async (event) => {
   event.preventDefault();
-  if ($('#incident-export').disabled) return;
+  if ($('#incident-export').disabled || reproductionBusy) return;
   const useReproduction = event.submitter?.id === 'reproduction-export';
   const serial = useReproduction ? reproductionState?.serial : state.selectedSerial;
   const packageName = useReproduction ? reproductionState?.package : state.logPackage || null;
@@ -166,7 +179,7 @@ $('#incident-form').onsubmit = async (event) => {
   $('#incident-output').textContent = `正在采集 ${serial} / ${packageName || '设备现场'}，请稍候…`;
   try {
     const response = await fetch(`/api/devices/${encodeURIComponent(serial)}/incident`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ package: packageName, note: $('#incident-note').value, reproduction: useReproduction }) });
-    if (!response.ok) { const data = await response.json(); throw new Error(data.error || '导出失败'); }
+    if (!response.ok) throw new Error(await readErrorMessage(response, '导出失败'));
     const blob = await response.blob();
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);

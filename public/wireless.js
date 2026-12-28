@@ -86,16 +86,22 @@ async function wirelessAction(action, endpoint, code) {
   finally {
     $('#wireless-pair-code').value = '';
     wirelessBusy = false;
-    $('#app-tab-wireless').querySelectorAll('button').forEach((button) => button.disabled = false);
+    $('#app-tab-wireless').querySelectorAll('button').forEach((button) => {
+      if (button.id === 'wireless-discover' && wirelessDiscovering) return;
+      button.disabled = false;
+    });
     renderConnections();
   }
 }
+let wirelessDiscovering = false;
 $('#show-connections').onclick = showConnections;
 $('#wireless-refresh').onclick = refreshConnections;
 $('#wireless-pair-form').onsubmit = (event) => { event.preventDefault(); wirelessAction('pair', $('#wireless-pair-address').value, $('#wireless-pair-code').value); };
 $('#wireless-connect-form').onsubmit = (event) => { event.preventDefault(); wirelessAction('connect', $('#wireless-connect-address').value); };
 $('#wireless-clear-history').onclick = () => { try { localStorage.removeItem('device-center.wireless-history'); } catch (_) {} renderWirelessHistory(); };
 $('#wireless-discover').onclick = async () => {
+  if (wirelessDiscovering) return;
+  wirelessDiscovering = true;
   $('#wireless-discover').disabled = true;
   $('#wireless-services').textContent = '正在扫描局域网…';
   try {
@@ -103,6 +109,6 @@ $('#wireless-discover').onclick = async () => {
     $('#wireless-services').innerHTML = data.services.length ? data.services.map((item) => `<button class="button" data-fill-type="${escapeHtml(item.type)}" data-fill-endpoint="${escapeHtml(item.endpoint)}">填入${item.type === 'pair' ? '配对' : '连接'}地址 ${escapeHtml(item.endpoint)}</button>`).join(' ') : '<p class="push-hint">未发现可用地址，请手动填写手机显示的 IP 和端口。</p>';
     $('#wireless-services').querySelectorAll('[data-fill-type]').forEach((button) => button.onclick = () => { $(`#wireless-${button.dataset.fillType === 'pair' ? 'pair' : 'connect'}-address`).value = button.dataset.fillEndpoint; });
   } catch (error) { $('#wireless-services').textContent = error.message; }
-  finally { $('#wireless-discover').disabled = false; }
+  finally { wirelessDiscovering = false; $('#wireless-discover').disabled = wirelessBusy; }
 };
-try { const saved = localStorage.getItem('device-center.selected-connection'); if (saved) { state.selectedSerial = saved; state.connectionExplicit = true; } } catch (_) {}
+try { const saved = localStorage.getItem('device-center.selected-connection'); if (saved) { state.selectedSerial = saved; } } catch (_) {}

@@ -136,7 +136,7 @@
     const sensitive = sensitiveInput;
     const output = $('#text-input-output');
     try {
-      const result = await api(`/api/devices/${encodeURIComponent(request.serial)}/input-text`, { method: 'POST', body: JSON.stringify({ text: $('#device-input-text').value }) });
+      const result = await api(`/api/devices/${encodeURIComponent(request.serial)}/input-text`, { method: 'POST', signal: request.signal, body: JSON.stringify({ text: $('#device-input-text').value }) });
       if (!request.current()) return;
       output.textContent = result.requiresAdbKeyboard
         ? '发送 Unicode 文本需要设备安装 ADB Keyboard；也可使用 scrcpy 剪贴板粘贴。'

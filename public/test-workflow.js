@@ -30,19 +30,20 @@ function renderReproduction() {
   $('#reproduction-start').disabled = reproductionBusy || hasRecord || !state.selectedSerial || isIosDevice() || selectedDevice()?.state !== 'device';
   $('#reproduction-export').disabled = reproductionBusy || !hasRecord;
   $('#reproduction-discard').disabled = reproductionBusy || !hasRecord;
+  if ($('#incident-export')) $('#incident-export').disabled = reproductionBusy;
   $('#reproduction-export').textContent = item?.status === 'finished' ? '重新导出 ZIP' : '结束并导出 ZIP';
   $('#reproduction-status').textContent = hasRecord ? `${item.status === 'recording' ? '正在记录' : '记录已结束'} · ${item.serial} · ${item.package || '全部设备日志'} · 开始 ${new Date(item.startedAt).toLocaleTimeString()} · ${(item.bytes / 1024).toFixed(1)} KiB${item.warning ? `\n${item.warning}` : ''}` : '尚未开始。导出后保留本次日志，可重试下载；开始新一轮前请丢弃旧记录。';
 }
 async function refreshReproduction() {
   if (reproductionBusy || reproductionPolling) return;
-  const serial = $('#reproduction-record').value || state.selectedSerial;
   reproductionPolling = true;
   try {
     const records = await api('/api/reproductions');
     const chosen = $('#reproduction-record').value;
     $('#reproduction-record').innerHTML = '<option value="">当前连接</option>' + records.map((item) => `<option value="${escapeHtml(item.serial)}">${escapeHtml(item.serial)} · ${escapeHtml(item.package || '设备日志')} · ${item.status === 'recording' ? '记录中' : '已结束'}</option>`).join('');
     if (records.some((item) => item.serial === chosen)) $('#reproduction-record').value = chosen;
-    reproductionState = records.find((item) => item.serial === serial) || null;
+    const activeSerial = $('#reproduction-record').value || state.selectedSerial;
+    reproductionState = records.find((item) => item.serial === activeSerial) || null;
     renderReproduction();
   } catch (error) {
     reproductionState = null; renderReproduction();
@@ -66,6 +67,6 @@ $('#reproduction-discard').onclick = () => reproductionAction('discard');
 $('#reproduction-record').onchange = refreshReproduction;
 $('#app-tab-logcat').insertAdjacentHTML('afterbegin', '<div class="app-toolbar"><button id="log-reproduction" class="button" type="button">复现记录与现场导出</button></div>');
 $('#log-reproduction').onclick = () => selectAppTab('incident');
-setInterval(() => { if (!$('#app-debug-panel').classList.contains('hidden') && !$('#app-tab-incident').classList.contains('hidden')) refreshReproduction(); }, 1500);
+setInterval(() => { if (!document.hidden && !$('#app-debug-panel').classList.contains('hidden') && !$('#app-tab-incident').classList.contains('hidden')) refreshReproduction(); }, 1500);
 
 syncPermissionTarget();

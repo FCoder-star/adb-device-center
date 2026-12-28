@@ -35,6 +35,15 @@ const isIosDevice = () => selectedDevice()?.platform === 'ios';
 const isIosPhysicalDevice = () => selectedDevice()?.platform === 'ios' && selectedDevice()?.kind === 'physical';
 const hasCapability = (name) => selectedDevice()?.capabilities?.[name] !== false;
 
+async function readErrorMessage(response, fallback = `请求失败（HTTP ${response.status}）`) {
+  try {
+    const data = await response.json();
+    return data?.error || fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
 async function api(path, options = {}) {
   const defaultHeaders = options.body instanceof Blob ? {} : { 'Content-Type': 'application/json' };
   const response = await fetch(path, { ...options, headers: { ...defaultHeaders, ...(options.headers || {}) } });
