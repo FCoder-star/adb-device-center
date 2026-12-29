@@ -147,6 +147,49 @@ Future<Object> _workbench(Map<String, dynamic> body) async {
         }
       }
       return [...await list('forward'), ...await list('reverse')];
+    case 'tuning':
+      const scale = ['0', '0.5', '1', '1.5', '2'];
+      const options = {
+        'window_animation_scale': ('global', '窗口动画', scale),
+        'transition_animation_scale': ('global', '过渡动画', scale),
+        'animator_duration_scale': ('global', '动画时长', scale),
+        'font_scale': ('system', '字体比例', ['0.85', '1', '1.15', '1.3']),
+        'show_touches': ('system', '显示触摸位置', ['0', '1']),
+        'screen_off_timeout': (
+          'system',
+          '休眠时间',
+          ['15000', '30000', '60000', '120000', '300000'],
+        ),
+      };
+      final key = body['key'];
+      if (key != null) {
+        final spec = options[key];
+        final value = body['value'];
+        if (spec == null || !spec.$3.contains(value))
+          throw ArgumentError('不支持该参数或数值');
+        await run(['shell', 'settings', 'put', spec.$1, key, value]);
+      }
+      return Future.wait(
+        options.entries.map((entry) async {
+          final spec = entry.value;
+          final current = await run([
+            'shell',
+            'settings',
+            'get',
+            spec.$1,
+            entry.key,
+          ]);
+          if (key == entry.key &&
+              double.tryParse(current) != double.parse(body['value']))
+            throw StateError('设备未接受更改，请检查权限并刷新');
+          return {
+            'key': entry.key,
+            'label': spec.$2,
+            'choices': spec.$3,
+            'current': current,
+          };
+        }),
+      );
     // commands
     default:
       throw ArgumentError('未知操作');

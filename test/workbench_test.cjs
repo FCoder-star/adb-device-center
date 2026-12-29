@@ -45,3 +45,10 @@ test('ADB 端口转发', async t => {
   await p.locator('#app-tab-ports').getByText('移除', { exact:true }).first().waitFor({timeout:3000});
   assert.match(await p.innerText('#app-tab-ports'), /8080 → 80/);
 });
+test('系统参数快捷调节', async t => {
+  const p = await setup(t, {'/api/devices':[phone], '/api/workbench':[{key:'font_scale',label:'字体比例',choices:['1','1.3'],current:'1'}]});
+  await p.evaluate(() => { showAppDebug(); selectAppTab('tuning'); });
+  await p.locator('#app-tab-tuning').getByText('字体比例', { exact:true }).first().waitFor({timeout:3000});
+  await p.selectOption('#app-tab-tuning select','1.3');
+  assert.ok(await p.getByRole('button',{name:'应用',exact:true}).isEnabled());
+});

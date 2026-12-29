@@ -178,3 +178,25 @@ benchTool('ports', 'ADB 端口转发', '仅支持 TCP，已有映射不会被覆
   }
   refresh();
 });
+
+benchTool('tuning', '系统参数快捷调节', '修改会保留在设备上。每次只应用一项，写入后自动回读。', (body, send) => {
+  function refresh(params = {}) {
+    send('tuning', params, rows => {
+      body.replaceChildren();
+      for (const {key,label,choices,current} of rows) {
+        const row = document.createElement('div');
+        row.className = 'bench-row';
+        const format = n => !Number.isFinite(Number(n)) ? '系统默认' : key === 'show_touches' ? (n === '1' ? '开启' : '关闭') : key === 'screen_off_timeout' ? n / 1000 + ' 秒' : n + '×';
+        row.innerHTML = `<span>${escapeHtml(label)}</span><code>当前 ${escapeHtml(format(current))}</code><select aria-label="${escapeHtml(label)}"></select>`;
+        const select = row.querySelector('select');
+        select.add(new Option('选择新值',''));
+        choices.forEach(n => select.add(new Option(format(n),n)));
+        const button = benchButton(row, '应用', () => refresh({key,value:select.value}));
+        button.disabled = true;
+        select.onchange = () => { button.disabled = !select.value || Number(select.value) === Number(current); };
+        body.append(row);
+      }
+    });
+  }
+  refresh();
+});
