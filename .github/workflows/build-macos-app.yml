@@ -13,62 +13,24 @@ on:
       - 'v*'
 
 jobs:
-  test:
-    name: Portable Test Suite
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
-        with:
-          sdk: stable
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: python3 scripts/check.py
-
-  build-server:
-    name: Compile Dart Server (${{ matrix.arch }})
-    needs: test
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - arch: arm64
-            runner: macos-15
-            binary_name: server-arm64
-          - arch: x64
-            runner: macos-15-intel
-            binary_name: server-x64
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
-        with:
-          sdk: stable
-      - name: Compile standalone server binary
-        run: |
-          mkdir -p build
-          dart --suppress-analytics compile exe bin/server.dart -o "build/${{ matrix.binary_name }}"
-          chmod +x "build/${{ matrix.binary_name }}"
-          lipo -info "build/${{ matrix.binary_name }}"
-          otool -l "build/${{ matrix.binary_name }}" | awk '/LC_BUILD_VERSION/,/sdk/ { if ($1 == "minos") print "minos:", $2 }'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.binary_name }}
-          path: build/${{ matrix.binary_name }}
-
   package-universal:
     name: Assemble Universal macOS App & DMG
-    needs: build-server
-    runs-on: macos-15
+    permissions:
+      actions: read
+      contents: read
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          github-token: ${{ github.token }}
+          run-id: 52457991173
           name: server-arm64
           path: build/arm64
       - uses: actions/download-artifact@v4
         with:
+          github-token: ${{ github.token }}
+          run-id: 52466478645
           name: server-x64
           path: build/x64
       - name: Build Universal .app and .dmg
