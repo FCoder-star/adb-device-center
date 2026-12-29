@@ -242,7 +242,9 @@ Future<bool> _defaultHasMacJavaRuntime() async {
 Future<String?> findJavaExecutable({
   Map<String, String>? environment,
   bool? isMacOS,
+  List<String>? directCandidates,
   List<String>? jvmRoots,
+  List<String>? optRoots,
   Future<bool> Function()? hasMacJavaRuntime,
   Future<String?> Function(String)? which,
 }) async {
@@ -250,19 +252,20 @@ Future<String?> findJavaExecutable({
   final mac = isMacOS ?? Platform.isMacOS;
   final home = env['HOME'];
 
-  final directCandidates = <String>[
-    if (env['JAVA_HOME'] != null && env['JAVA_HOME']!.trim().isNotEmpty)
-      '${env['JAVA_HOME']!.trim()}/bin/java',
-    if (mac) ...[
-      '/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java',
-      '/Applications/Android Studio.app/Contents/jre/Contents/Home/bin/java',
-      if (home != null && home.isNotEmpty)
-        '$home/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java',
-      '/opt/homebrew/opt/openjdk/bin/java',
-      '/usr/local/opt/openjdk/bin/java',
-    ],
-  ];
-  for (final candidate in directCandidates) {
+  final candidates = directCandidates ??
+      <String>[
+        if (env['JAVA_HOME'] != null && env['JAVA_HOME']!.trim().isNotEmpty)
+          '${env['JAVA_HOME']!.trim()}/bin/java',
+        if (mac) ...[
+          '/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java',
+          '/Applications/Android Studio.app/Contents/jre/Contents/Home/bin/java',
+          if (home != null && home.isNotEmpty)
+            '$home/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java',
+          '/opt/homebrew/opt/openjdk/bin/java',
+          '/usr/local/opt/openjdk/bin/java',
+        ],
+      ];
+  for (final candidate in candidates) {
     if (File(candidate).existsSync()) return candidate;
   }
 
@@ -285,23 +288,23 @@ Future<String?> findJavaExecutable({
     }
   }
 
-  if (mac) {
-    for (final optRoot in ['/opt/homebrew/opt', '/usr/local/opt']) {
-      final dir = Directory(optRoot);
-      if (!dir.existsSync()) continue;
-      final jdks = dir
-          .listSync()
-          .whereType<Directory>()
-          .where((d) => d.uri.pathSegments
-              .where((s) => s.isNotEmpty)
-              .last
-              .startsWith('openjdk@'))
-          .toList()
-        ..sort((a, b) => b.path.compareTo(a.path));
-      for (final jdk in jdks) {
-        final candidate = '${jdk.path}/bin/java';
-        if (File(candidate).existsSync()) return candidate;
-      }
+  final homebrewOptRoots =
+      optRoots ?? (mac ? const ['/opt/homebrew/opt', '/usr/local/opt'] : const <String>[]);
+  for (final optRoot in homebrewOptRoots) {
+    final dir = Directory(optRoot);
+    if (!dir.existsSync()) continue;
+    final jdks = dir
+        .listSync()
+        .whereType<Directory>()
+        .where((d) => d.uri.pathSegments
+            .where((s) => s.isNotEmpty)
+            .last
+            .startsWith('openjdk@'))
+        .toList()
+      ..sort((a, b) => b.path.compareTo(a.path));
+    for (final jdk in jdks) {
+      final candidate = '${jdk.path}/bin/java';
+      if (File(candidate).existsSync()) return candidate;
     }
   }
 
