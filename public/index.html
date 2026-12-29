@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Device Center</title>
-    <link rel="stylesheet" href="/styles.css?v=20261229-macos-1" />
+    <link rel="stylesheet" href="/styles.css?v=20261229-ui-2" />
   </head>
   <body>
     <main class="app-shell">
@@ -31,15 +31,72 @@
       </aside>
       <section class="workspace">
         <div class="welcome" id="welcome">
-          <div class="eyebrow">LOCAL DEVICE CONSOLE</div>
-          <h1>连接设备，开始检测与调试</h1>
-          <p>面向 Android 与 iOS 的本地工作台：设备检测、应用调试、日志诊断一站式完成。所有命令由本地服务白名单生成，经参数数组执行。</p>
-          <div class="hero-steps">
-            <article class="step-card"><span>1</span><strong>选择设备</strong><small>左侧选择已连接的 Android / iOS 真机或运行中的模拟器。</small></article>
-            <article class="step-card"><span>2</span><strong>硬件检测</strong><small>核心硬件、系统资源、内核与身份信息一键读取，附参数说明与兼容回退。</small></article>
-            <article class="step-card"><span>3</span><strong>应用调试</strong><small>应用安装与管理、实时日志、Deep Link、媒体采集与文件传输。</small></article>
+          <div class="console-hero">
+            <svg class="console-art" viewBox="0 0 460 360" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="rim" x2=".8" y2="1">
+                  <stop stop-color="#fff"/><stop offset=".16" stop-color="#78dfea"/><stop offset=".4" stop-color="#1c344d"/>
+                  <stop offset=".74" stop-color="#6589a6"/><stop offset=".81" stop-color="#d4faff"/><stop offset="1" stop-color="#20324e"/>
+                </linearGradient>
+                <linearGradient id="glass" x2=".4" y2="1">
+                  <stop stop-color="#487a9e"/><stop offset=".38" stop-color="#102542"/><stop offset="1" stop-color="#080f23"/>
+                </linearGradient>
+                <linearGradient id="wave" x2=".2" y2="1">
+                  <stop stop-color="#bcfff9"/><stop offset=".09" stop-color="#22dfce"/><stop offset=".48" stop-color="#106b9d"/><stop offset="1" stop-color="#141635"/>
+                </linearGradient>
+                <radialGradient id="halo">
+                  <stop stop-color="#42fbe6" stop-opacity=".65"/><stop offset="1" stop-color="#129da6" stop-opacity="0"/>
+                </radialGradient>
+                <clipPath id="display"><rect width="136" height="248" rx="21"/></clipPath>
+              </defs>
+              <ellipse cx="227" cy="206" rx="217" ry="160" fill="url(#halo)" opacity=".55"/>
+              <g stroke="#71e5f9" stroke-opacity=".25" transform="translate(226 233) scale(1 .39)">
+                <circle r="203" stroke-dasharray="3 8"/><circle r="173"/><circle r="137"/>
+                <circle r="106" stroke-width="3" stroke="#4effe9" stroke-opacity=".6"/>
+                <circle r="94" fill="url(#halo)"/>
+              </g>
+              <g fill="#affff7">
+                <circle cx="53" cy="233" r="3"/><circle cx="365" cy="273" r="3"/><circle cx="370" cy="109" r="2"/>
+                <path d="M108 102h12m-6-6v12m271 73h10m-5-5v10" stroke="currentColor"/>
+              </g>
+              <g transform="matrix(.95 .31 -.35 .85 211 35)">
+                <rect x="-15" y="-5" width="148" height="260" rx="27" fill="url(#rim)" stroke="#94cde1"/>
+                <path d="M-15 53v24m0 6v24" stroke="#9fc6d3" stroke-width="4" stroke-linecap="round"/>
+                <rect x="-6" y="-6" width="148" height="260" rx="27" fill="#030d1d" stroke="url(#rim)" stroke-width="2"/>
+                <g clip-path="url(#display)">
+                  <rect width="136" height="248" fill="url(#glass)"/>
+                  <path d="M-10 218C50 209 30 70 150 46V260H-10Z" fill="url(#wave)" stroke="#77fff5"/>
+                  <path d="M-5 255Q38 245 54 181T150 93V260Z" fill="url(#glass)" stroke="#58cbf8"/>
+                  <path d="M25 260C92 235 74 149 149 138V260Z" fill="url(#wave)"/>
+                  <path d="M56 260Q104 242 152 170V260Z" fill="url(#glass)"/>
+                  <path d="M0 0H125L0 148Z" fill="white" opacity=".05"/>
+                  <rect x="49" y="7" width="38" height="10" rx="5" fill="#030e1a"/>
+                  <path d="M45 240h46" stroke="white" stroke-width="3" stroke-linecap="round"/>
+                </g>
+              </g>
+            </svg>
+            <div class="eyebrow">DEVICE CENTER</div>
+            <h1>连接你的设备</h1>
+            <p>通过 USB 或无线网络连接真机，<br>也可以启动 Android 或 iOS 模拟器。</p>
+            <div class="welcome-actions">
+              <button class="button primary" id="welcome-connect">连接设备 <span aria-hidden="true">→</span></button>
+              <button class="button" id="welcome-emulators">模拟器管理</button>
+            </div>
           </div>
-          <div class="feature-chips"><span>只读白名单命令</span><span>参数数组执行</span><span>127.0.0.1 本地服务</span><span>多设备切换</span></div>
+          <div class="hero-steps">
+            <article class="step-card">
+              <svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>
+              <strong>硬件检测</strong><small>查看 Android 设备的处理器、内存和系统信息。</small>
+            </article>
+            <article class="step-card">
+              <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>
+              <strong>应用调试</strong><small>管理应用、追踪实时日志，排查运行异常。</small>
+            </article>
+            <article class="step-card">
+              <svg viewBox="0 0 24 24"><path d="M4 6h16v12H4zM8 2H4Q1 2 1 5v3m15-6h4q3 0 3 3v3M1 16v3q0 3 3 3h4m8 0h4q3 0 3-3v-3"/></svg>
+              <strong>设备操控</strong><small>截取屏幕、录制操作，保存问题复现过程。</small>
+            </article>
+          </div>
         </div>
         <section class="panel hidden" id="device-command-home"><div class="panel-head"><div><div class="eyebrow">DEVICE INSPECTION</div><h1>设备检测</h1></div><span id="device-command-target" class="tag">未选择设备</span></div><div id="device-overview" class="device-overview hidden"></div><p class="description">选择检测项目后查看执行命令、参数说明、兼容回退和结构化结果。</p><div id="device-command-grid" class="device-command-grid"></div></section>
         <div class="panel hidden" id="command-panel">
@@ -78,7 +135,7 @@
     <script src="/files.js?v=20261229-macos-1"></script>
     <script src="/logs.js?v=20261229-macos-1"></script>
     <script src="/app-data.js?v=20261016-1"></script>
-    <script src="/app.js?v=20261229-macos-1"></script>
+    <script src="/app.js?v=20261229-ui-2"></script>
     <script src="/quick-text.js?v=20261016-1"></script>
     <script src="/scrcpy.js?v=20261229-macos-1"></script>
     <script src="/android-tools.js?v=20261229-macos-1"></script>

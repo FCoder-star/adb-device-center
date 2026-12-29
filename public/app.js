@@ -79,6 +79,21 @@ async function refreshDevices() {
   } catch (error) { if (request === deviceRefreshRequest) holder.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`; }
 }
 
+function inspectionIcon(id) {
+  const paths = {
+    cpu: 'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
+    memory: 'M2 6h20v11H2zM6 10v3m4-3v3m4-3v3m4-3v3M5 17v2m5-2v2m4-2v2m5-2v2',
+    display: 'M2 4h20v13H2zM12 17v3m-4 0h8',
+    battery: 'M2 7h17v10H2zM22 10v4M6 10v4m4-4v4',
+    thermal: 'M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0M17 7h3m-3 4h2',
+    storage: 'M2 14h20v6H2zM2 14l4-10h12l4 10M6 17h1m3 0h1',
+    kernel: 'M3 4h18v16H3zM7 9l3 3-3 3m6 0h4',
+    identity: 'M3 5h18v14H3zM7 10a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0M6 15q2.5-3 5 0m3-5h4m-4 4h3',
+  };
+  const path = paths[id] || 'M12 2 2 7l10 5 10-5zM2 12l10 5 10-5M2 17l10 5 10-5';
+  return sidebarIcon(`<path d="${path}"/>`);
+}
+
 async function loadCatalog({ preserveView = false } = {}) {
   const request = ++catalogLoadRequest;
   const serial = state.selectedSerial;
@@ -96,7 +111,7 @@ async function loadCatalog({ preserveView = false } = {}) {
   state.catalog = commands;
   if (!state.selectedCommand) state.selectedCommand = state.catalog[0]?.id;
   $('#command-list').innerHTML = '';
-  $('#device-command-grid').innerHTML = state.catalog.map((command) => `<button class="device-command-card" data-id="${escapeHtml(command.id)}"><strong>${escapeHtml(command.title)}</strong><span>${escapeHtml(command.category)}</span><small class="hardware-summary" data-summary="${escapeHtml(command.id)}">正在读取设备信息…</small></button>`).join('');
+  $('#device-command-grid').innerHTML = state.catalog.map((command) => `<button class="device-command-card" data-id="${escapeHtml(command.id)}"><strong>${inspectionIcon(command.id)}${escapeHtml(command.title)}</strong><span>${escapeHtml(command.category)}</span><small class="hardware-summary" data-summary="${escapeHtml(command.id)}">正在读取设备信息…</small></button>`).join('');
   if (!state.selectedSerial) $('#device-command-grid').querySelectorAll('.hardware-summary').forEach((el) => { el.textContent = '连接设备后自动读取。'; });
   $('#device-command-grid').querySelectorAll('.device-command-card').forEach((button) => button.onclick = () => { state.selectedCommand = button.dataset.id; renderCommand(); });
   if (!preserveView) renderDeviceCommandHome();
@@ -597,6 +612,8 @@ $('#app-target-package').onchange = () => {
 };
 $('#global-device').onchange = () => { if ($('#global-device').value) chooseConnection($('#global-device').value, false, true); };
 $('#global-connect').onclick = () => showConnections();
+$('#welcome-connect').onclick = () => showConnections();
+$('#welcome-emulators').onclick = showEmulators;
 $('#global-refresh-apps').onclick = loadApps;
 $('#deeplink-package').readOnly = true;
 async function loadClipboard() {
