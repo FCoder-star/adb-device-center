@@ -29,10 +29,19 @@ Future<void> main() async {
   final fakeAdb = File('${fakeBin.path}/adb');
   await fakeAdb.writeAsString('''#!/bin/sh
 printf '%s\\n' "\$*" >> '${logFile.path}'
+if [ "\$3" = "forward" ] && [ "\$4" = "--list" ]; then
+  echo "phone-1 tcp:8888 tcp:80"
+  echo "phone-2 tcp:9999 tcp:80"
+fi
 if [ "\$1" = "-s" ] && [ "\$3" = "shell" ]; then
   shift 3
   cmd="\$*"
   case "\$cmd" in
+    "dumpsys activity activities") echo "mResumedActivity: ActivityRecord{123 u0 com.example.one/.Main t9}" ;;
+    "pm path com.example.one") echo "package:/data/app/base.apk"; echo "package:/data/app/split.apk" ;;
+    "pm list packages -3 com.example.one") echo "package:com.example.one" ;;
+    "settings get system font_scale") echo "1.0" ;;
+    "cmd wifi status") echo "WifiInfo: SSID: Studio, BSSID: redacted" ;;
     "ls -1p "*)
       echo "folder/"
       echo "notes.txt"
@@ -93,6 +102,26 @@ exit 0
     check(match != null, 'server starts on ephemeral loopback port');
     final port = int.parse(match!.group(1)!);
     final base = Uri.parse('http://127.0.0.1:$port');
+
+    Future<({int status, String body})> tool(String action, [Map<String, Object> args = const {}]) =>
+        sendRequest(client, 'POST', base.resolve('/api/workbench'),
+          headers: {'content-type': 'application/json'},
+          body: jsonEncode({'serial': 'phone-1', 'action': action, ...args}));
+    check((await tool('foreground')).body.contains('com.example.one.Main'), 'expands relative Activity');
+    const pkg = {'package': 'com.example.one'};
+    final info = await tool('apk-info', pkg);
+    check(info.body.contains('1.2.3') && info.body.contains('split.apk'), 'reports version and splits');
+    check((await tool('apk-save', {...pkg, 'file': '/data/app/other.apk'})).status == 400, 'rejects unrelated APK');
+    check((await tool('explorer', {'dir': '/sdcard', 'op': 'delete', 'name': '../bad'})).status == 400, 'rejects traversal');
+    check((await tool('explorer', {'dir': '/sdcard', 'op': 'mkdir', 'name': 'New Folder'})).body.contains('notes.txt'), 'lists after creating directory');
+    check((await tool('ports', {'mode': 'forward', 'from': '70000', 'to': '80'})).status == 400, 'rejects invalid port');
+    final ports = await tool('ports', {'mode': 'forward', 'from': '8888', 'to': '80'});
+    check(ports.body.contains('8888') && !ports.body.contains('9999'), 'filters other phones');
+    check((await tool('tuning', {'key': 'font_scale', 'value': '3'})).status == 400, 'rejects invalid font scale');
+    check((await tool('tuning', {'key': 'font_scale', 'value': '1'})).status == 200, 'verifies setting after write');
+    check((await tool('network')).body.contains('Studio'), 'reads SSID');
+    final calls = logFile.readAsStringSync();
+    check(calls.contains('forward --no-rebind tcp:8888 tcp:80') && !calls.contains('shell ping'), 'no rebind or implicit probes');
 
     // 1. Static path traversal protection
     final traversal1 = await sendRequest(
