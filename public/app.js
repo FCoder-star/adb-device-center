@@ -477,7 +477,7 @@ document.addEventListener('keydown', (event) => {
 });
 // Each category is a first-level accordion; tools are full-width second-level rows.
 const sidebarGroups = [
-  { id: 'debug', button: 'show-app-debug', menu: 'app-debug-menu', label: '应用调试', icon: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01M8 13l-2 2 2 2m8-4 2 2-2 2m-3-5-2 6"/>', items: [['apps', 'APK 管理'], ['apk-info', '应用详情与提取'], ['package-compare', '两份 APK 对比'], ['layout', 'UI 布局检查器'], ['foreground', '当前页面 Activity'], ['automation', '自动化测试'], ['incident', '导出问题现场'], ['logcat', '实时 Logcat'], ['deeplink', 'Deep Link']] },
+  { id: 'debug', button: 'show-app-debug', menu: 'app-debug-menu', label: '应用调试', icon: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01M8 13l-2 2 2 2m8-4 2 2-2 2m-3-5-2 6"/>', items: [['apps', 'APK 管理'], ['play-review', 'Google Play 提审检查'], ['apk-info', '应用详情与提取'], ['package-compare', '两份 APK 对比'], ['layout', 'UI 布局检查器'], ['foreground', '当前页面 Activity'], ['automation', '自动化测试'], ['incident', '导出问题现场'], ['logcat', '实时 Logcat'], ['deeplink', 'Deep Link']] },
   { id: 'data', button: 'show-app-data', menu: 'app-data-menu', label: '应用数据', icon: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/>', items: [['memory', '内存 PSS/RSS'], ['preferences', 'SharedPreferences'], ['permissions', '权限与重置'], ['performance', '实时性能监测']] },
   { id: 'controls', button: 'show-device-controls', menu: 'device-controls-menu', label: '设备操控', icon: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 9h4m-2-2v4m7-2h.01m2 3h.01"/>', items: [['scrcpy', '屏幕投屏'], ['clipboard', '剪贴板'], ['media', '截图'], ['recording', '屏幕录制'], ['tuning', '系统参数快捷调节'], ['device-actions', '快捷设备操作']] },
   { id: 'system', button: 'show-system-files', menu: 'system-files-menu', label: '系统与文件', icon: '<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M3 10h18"/>', items: [['explorer', '文件管理器'], ['files', '文件推送与下载'], ['network', 'Wi-Fi 与网络诊断'], ['ports', 'ADB 端口转发'], ['device-time', '设备时间'], ['settings', '系统设置']] },
@@ -907,6 +907,7 @@ document.addEventListener('dragenter', (event) => {
   fileDragDepth += 1;
   $('#file-drop-overlay strong').textContent = filePushBusy ? '正在推送，请等待当前批次完成' : `松开文件，目标：${selectedDevice()?.model || state.selectedSerial || '设备（请先选择）'}`;
   $('#file-drop-overlay span').textContent = isIosDevice() ? 'iOS Simulator 写入所选应用 Documents 目录' : 'APK / AAB 先解析并确认安装；其他文件推送至 Download（同名覆盖）';
+  if (document.querySelector('#app-debug-panel:not(.hidden) #app-tab-play-review:not(.hidden)')) { $('#file-drop-overlay strong').textContent = '松开以检查 APK 或 AAB'; $('#file-drop-overlay span').textContent = '仅本地分析，无需设备'; }
   $('#file-drop-overlay').classList.remove('hidden');
 });
 document.addEventListener('dragover', (event) => { if (isFileDrag(event)) { event.preventDefault(); event.dataTransfer.dropEffect = filePushBusy ? 'none' : 'copy'; } });
@@ -919,6 +920,7 @@ document.addEventListener('drop', (event) => {
   const items = Array.from(event.dataTransfer.items || []);
   if (items.some((item) => item.webkitGetAsEntry?.()?.isDirectory)) { notifyFilePush('暂不支持文件夹，请选择文件，或先将文件夹压缩。'); return; }
   const files = Array.from(event.dataTransfer.files);
+  if (document.querySelector("#app-debug-panel:not(.hidden) #app-tab-play-review:not(.hidden)")) { reviewPlayFiles(files); return; }
   if ((!$('#app-tab-package-compare').classList.contains('hidden') && !$('#app-debug-panel').classList.contains('hidden')) || (files.length === 2 && files.every((file) => /\.apk$/i.test(file.name)))) {
     acceptComparisonDrop(files, event.target.closest?.('[data-comparison-side]')?.dataset.comparisonSide);
     return;

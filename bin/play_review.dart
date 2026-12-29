@@ -1,0 +1,265 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'android_artifacts.dart';
+import 'uploads.dart';
+
+bool _busy = false;
+Future<Map<String, Object?>> reviewUpload(HttpRequest request) async {
+  final name = Uri.decodeComponent(request.headers.value('x-file-name') ?? '')
+      .toLowerCase();
+  if (!name.endsWith('.apk') && !name.endsWith('.aab'))
+    throw ArgumentError('请选择 APK 或 AAB');
+  if (_busy) throw StateError('已有分析任务，请稍后重试');
+  final aab = name.endsWith('.aab');
+  _busy = true;
+  Directory? dir;
+  try {
+    dir = await Directory.systemTemp.createTemp('play-review-');
+    final file = File('${dir.path}/source.${aab ? 'aab' : 'apk'}');
+    await writeUpload(request, file, contentLength: request.contentLength);
+    return await reviewPackage(file, aab);
+  } finally {
+    _busy = false;
+    if (dir != null) await dir.delete(recursive: true);
+  }
+}
+
+// Read selected entries only. Never extract archive paths to disk.
+Future<Uint8List> _read(String unzip, List<String> args, int limit) async {
+  final process = await Process.start(unzip, args);
+  final timer = Timer(
+    const Duration(seconds: 30),
+    () => process.kill(ProcessSignal.sigkill),
+  );
+  final errors = process.stderr.drain<void>();
+  final bytes = BytesBuilder(copy: false);
+  try {
+    await for (final block in process.stdout) {
+      if (bytes.length + block.length > limit)
+        throw FormatException('超过分析大小上限');
+      bytes.add(block);
+    }
+    if (await process.exitCode != 0) throw FormatException('压缩包损坏或条目不可读');
+    return bytes.takeBytes();
+  } finally {
+    timer.cancel();
+    process.kill();
+    await errors;
+  }
+}
+
+Map<String, Object?> reviewManifest(String text, bool aab) {
+  String? attr(String node, String key) => RegExp(
+    '(?:^|[:\\s])' + key + r'(?:\(0x[0-9a-fA-F]+\))?="?([^"\s/>]+)',
+    multiLine: true,
+  ).firstMatch(node)?[1];
+  final nodes = aab
+      ? RegExp(r'<[\w-]+\b[^>]*>').allMatches(text).map((m) => m[0]!)
+      : text.split(RegExp(r'\s*E: '));
+  String? target, pkg;
+  final versions = <String>{};
+  bool billing = false;
+  for (final node in nodes) {
+    final tag = RegExp(r'^<?([\w-]+)').firstMatch(node)?[1];
+    if (tag == 'manifest') pkg = attr(node, 'package');
+    if (tag == 'uses-sdk') target = attr(node, 'targetSdkVersion');
+    if (tag == 'uses-permission' &&
+        attr(node, 'name') == 'com.android.vending.BILLING')
+      billing = true;
+    if (tag == 'meta-data' &&
+        attr(node, 'name') == 'com.google.android.play.billingclient.version') {
+      final value = attr(node, 'value');
+      if (value != null) versions.add(value);
+    }
+  }
+  return {
+    'package': pkg,
+    'target': target,
+    'billing': versions.toList(),
+    'permission': billing,
+  };
+}
+
+Map<String, Object?> reviewR8(Map data) {
+  final stats = data['stats'];
+  final options = data['options'];
+  double? score(String key) {
+    final n = stats is Map ? stats[key] : null;
+    return n is num && n >= 0 && n <= 100 ? 100.0 - n : null;
+  }
+
+  return {
+    'version': data['version'],
+    'mode': switch (options is Map
+        ? options['isProGuardCompatibilityModeEnabled']
+        : null) {
+      true => '兼容模式',
+      false => '完整模式',
+      _ => null,
+    },
+    'obfuscation': score('noObfuscationPercentage'),
+    'optimization': score('noOptimizationPercentage'),
+    'shrinking': score('noShrinkingPercentage'),
+  };
+}
+
+// Count defined classes, not referenced types. This heuristic is separate from R8 stats.
+(int, int) reviewDex(Uint8List bytes) {
+  final view = ByteData.sublistView(bytes);
+  int word(int i) => view.getUint32(i, Endian.little);
+  if (bytes.length < 112 ||
+      word(0) != 0x0a786564 ||
+      word(32) != bytes.length ||
+      word(36) != 112)
+    throw FormatException('不支持该 DEX 格式');
+  final count = word(96),
+      defs = word(100),
+      types = word(68),
+      strings = word(60);
+  if (count > 65536 || defs + 32 * count > bytes.length)
+    throw FormatException('DEX 类表异常');
+  int short = 0;
+  final pattern = RegExp(r'^[a-zA-Z]{1,2}$');
+  for (int i = 0; i < count; i++) {
+    final type = word(defs + i * 32);
+    if (type >= word(64)) throw FormatException('DEX 类型索引无效');
+    final index = word(types + 4 * type);
+    if (index >= word(56)) throw FormatException('DEX 字符串索引无效');
+    var p = word(strings + 4 * index);
+    final start = p;
+    while (bytes[p++] >= 128) {
+      if (p - start >= 5) throw FormatException('DEX 字符串异常');
+    }
+    final from = p;
+    while (bytes[p] != 0) {
+      if (++p - from > 4096) throw FormatException('DEX 类名异常');
+    }
+    final name = String.fromCharCodes(bytes, from, p);
+    if (!name.startsWith('L') || !name.endsWith(';'))
+      throw FormatException('DEX 描述符异常');
+    final simple = name
+        .substring(1, name.length - 1)
+        .split('/')
+        .last
+        .split(r'$')
+        .last;
+    if (pattern.hasMatch(simple)) short++;
+  }
+  return (count, short);
+}
+
+Map<String, int> reviewMapping(String mapping) {
+  final entry = RegExp(r'^([^#\s]+) -> (\S+):$');
+  int mapped = 0, renamed = 0;
+  for (final line in const LineSplitter().convert(mapping)) {
+    final match = entry.firstMatch(line);
+    if (match == null) continue;
+    mapped++;
+    if (match[1] != match[2]) renamed++;
+  }
+  return {'mapped': mapped, 'renamed': renamed};
+}
+
+Future<Map<String, Object?>> reviewPackage(File file, bool aab) async {
+  final unzip = await artifactExecutable('unzip');
+  if (unzip == null) throw StateError('需要 unzip');
+  final lines = utf8.decode(
+    await _read(unzip, ['-l', file.path], 16 << 20),
+    allowMalformed: true,
+  );
+  final dexPattern = aab
+      ? RegExp(r'^[\w.-]+/dex/classes\d*\.dex$')
+      : RegExp(r'^classes\d*\.dex$');
+  const mapping =
+      'BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map';
+  bool hasMap = false;
+  const meta = 'BUNDLE-METADATA/com.android.tools/r8.json';
+  final dex = <String, int>{};
+  bool hasMeta = false, hasManifest = false;
+  for (final line in const LineSplitter().convert(lines)) {
+    final entry = RegExp(r'^\s*(\d+)\s+\S+\s+\S+\s+(\S+)$').firstMatch(line);
+    if (entry == null) continue;
+    final path = entry[2]!;
+    if (path ==
+        (aab ? 'base/manifest/AndroidManifest.xml' : 'AndroidManifest.xml'))
+      hasManifest = true;
+    if (path == mapping) hasMap = true;
+    if (path == meta) hasMeta = true;
+    if (dexPattern.hasMatch(path)) {
+      if (dex.containsKey(path)) throw FormatException('DEX 条目重复');
+      dex[path] = int.parse(entry[1]!);
+    }
+  }
+  if (!hasManifest) throw FormatException('找不到对应格式的 AndroidManifest.xml');
+  final warnings = <String>[];
+  final size = dex.values.fold<int>(0, (a, b) => a + b);
+  final result = <String, Object?>{
+    'dexBytes': size,
+    'dexCount': dex.length,
+    'warnings': warnings,
+  };
+  try {
+    final manifest = aab
+        ? await runBundletool([
+            'dump',
+            'manifest',
+            '--bundle=${file.path}',
+            '--module=base',
+          ])
+        : await artifactRun(await androidBuildTool('aapt2'), [
+            'dump',
+            'xmltree',
+            file.path,
+            '--file',
+            'AndroidManifest.xml',
+          ]);
+    if (manifest.exitCode != 0) throw FormatException('清单解析失败，请检查文件和工具版本');
+    result.addAll(reviewManifest(manifest.stdout.toString(), aab));
+  } catch (e) {
+    warnings.add('清单读取失败：$e');
+  }
+  if (aab && hasMap) {
+    try {
+      final bytes = await _read(unzip, ['-p', file.path, mapping], 64 << 20);
+      result.addAll(reviewMapping(utf8.decode(bytes)));
+    } catch (_) {
+      warnings.add('映射表过大或不可读，无法统计类改名比例');
+    }
+  }
+  if (aab && hasMeta) {
+    try {
+      result['r8'] = reviewR8(
+        jsonDecode(
+          utf8.decode(await _read(unzip, ['-p', file.path, meta], 2 << 20)),
+        ) as Map,
+      );
+    } catch (_) {
+      warnings.add('r8.json 无法解析');
+    }
+  }
+  if (dex.isNotEmpty) {
+    try {
+      if (dex.length > 128 || size > 512 << 20)
+        throw FormatException('DEX 总量超出估算限制');
+      int total = 0, short = 0;
+      for (final entry in dex.entries) {
+        final bytes = await _read(unzip, [
+          '-p',
+          file.path,
+          entry.key,
+        ], 96 << 20);
+        if (bytes.length != entry.value) throw FormatException('DEX 长度不匹配');
+        final counts = reviewDex(bytes);
+        total += counts.$1;
+        short += counts.$2;
+      }
+      result.addAll({'classes': total, 'short': short});
+    } catch (_) {
+      warnings.add('部分 DEX 不支持或过大，已跳过短类名统计');
+    }
+  }
+  return result;
+}

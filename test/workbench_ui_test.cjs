@@ -149,3 +149,16 @@ test('设备别名与收藏', async t => {
   assert.match(await p.locator('#devices .device').first().innerText(), /★ 测试机/);
   assert.equal(await p.locator('#global-device option').nth(1).getAttribute('value'),'phone-2');
 });
+test('Play review distinguishes absent R8 scores and ignores short names for compliance', async t => {
+  const p = await setup(t, {'/api/packages/play-review':{warnings:[],package:'demo',target:'35',billing:['8.1.0'],dexBytes:45900000,dexCount:5,r8:{obfuscation:41,shrinking:0},classes:50,short:49}});
+  await p.click('#show-app-debug');
+  await p.click('[data-side-app-tab=play-review]');
+  await p.setInputFiles('#review-file',{name:'demo.aab',mimeType:'application/octet-stream',buffer:Buffer.from('fixture')});
+  await p.getByText('41%',{exact:true}).waitFor({timeout:5000});
+  const results = p.locator('#review-results');
+  assert.match(await results.innerText(),/低于 API 36/);
+  assert.match(await results.innerText(),/不可判定/);
+  assert.match(await results.innerText(),/低于 25%/);
+  await p.selectOption('#review-category','50');
+  assert.doesNotMatch(await results.innerText(),/低于 25%/);
+});

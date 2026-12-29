@@ -1,0 +1,93 @@
+$('#app-debug-panel').insertAdjacentHTML('beforeend', `
+  <section id="app-tab-play-review" class="app-debug-content hidden">
+    <div class="tool-head"><strong>Google Play 提审检查</strong><button class="button" id="review-export" disabled>导出报告</button></div>
+    <p class="description">新应用与版本更新 · 本地静态分析，无需连接设备。可直接拖入单个安装包。</p>
+    <div class="bench-row">
+      <label class="button primary">选择 APK / AAB<input hidden type="file" accept=".apk,.aab" id="review-file"></label>
+      <select id="review-category" aria-label="应用分类"><option value="10">普通应用</option><option value="50">游戏</option></select>
+      <select id="review-platform" aria-label="发布平台"><option value="36">手机 / 平板</option><option value="35">Wear OS / Automotive OS</option><option value="34">Android TV / XR</option></select>
+    </div>
+    <p role="status" id="review-status"></p>
+    <div id="review-results" class="bench-body"></div>
+    <p class="description">规则快照 · 2026 年 12 月。2027 年 2 月 15 日起，普通应用 DEX 超过 10 MB、游戏超过 50 MB 时，各可用指标至少 25%。本地结果仅供自查，最终以 Play Console 为准。</p>
+  </section>`);
+const reviewFile = $('#review-file');
+let reviewData = null;
+let reviewBusy = false;
+async function reviewPlayFiles(files) {
+  if (reviewBusy) return;
+  const file = files[0];
+  const status = $('#review-status');
+  reviewData = null;
+  $('#review-export').disabled = true;
+  $('#review-results').replaceChildren();
+  if (files.length !== 1 || !/\.(apk|aab)$/i.test(file.name) || !file.size || file.size > 1024**3) {
+    status.textContent = '请选择一个不超过 1 GiB 的非空 APK 或 AAB';
+    return;
+  }
+  reviewBusy = reviewFile.disabled = true;
+  status.textContent = '正在检查清单、R8 元数据与 DEX 文件…';
+  try {
+    const data = await api('/api/packages/play-review', {method:'POST',headers:{'X-File-Name':encodeURIComponent(file.name)},body:file});
+    reviewData = {...data,filename:file.name};
+    renderPlayReview();
+    status.textContent = [file.name,...data.warnings].join(' · ');
+    $('#review-export').disabled = false;
+  } catch (error) { status.textContent = error.message; }
+  finally { reviewBusy = reviewFile.disabled = false; reviewFile.value = ''; }
+}
+function renderPlayReview() {
+  const data = reviewData;
+  if (!data) return;
+  const results = $('#review-results');
+  results.replaceChildren();
+  const target = Number($('#review-platform').value);
+  const limit = Number($('#review-category').value);
+  const over = data.dexBytes > limit * 1e6;
+  const rows = [];
+  function row(name, value, note, ok = null) {
+    const element = document.createElement('div');
+    element.className = 'bench-row';
+    element.innerHTML = `<span>${escapeHtml(name)}</span><code>${escapeHtml(value ?? '—')}</code><small>${escapeHtml(note)}</small>`;
+    if (ok != null) element.lastChild.style.color = ok ? '#82dfbb' : '#ff967f';
+    results.append(element);
+    rows.push({name,value,note});
+  }
+  row('应用包名',data.package,'AndroidManifest.xml');
+  const apiLevel = Number(data.target);
+  const targetOk = apiLevel >= target;
+  row('targetSdk', data.target, !apiLevel ? '需核对清单' : (targetOk ? '已达到' : '低于') + ' API ' + target, apiLevel ? targetOk : null);
+  const billing = data.billing || [];
+  const major = billing.length === 1 && /^\d+\.\d+\.\d+$/.test(billing[0]) ? Number(billing[0].split('.')[0]) : null;
+  const billingHint = major == null ? (data.permission ? '检测到结算权限，请核对依赖' : '未确认版本，请核对是否使用结算库') :
+    major < 8 ? '版本已过期，需升级至 8 或更高' : major === 8 ? '8.x 提交截止 2027-08-31' : '达到 8+ 版本要求';
+  row('Play Billing',billing.join(' / ') || '未识别',billingHint,major == null ? null : major >= 8);
+  row('未压缩 DEX', (data.dexBytes/1e6).toFixed(2) + ' MB · ' + data.dexCount + ' 个文件',
+    (over ? '超过 ' : '未超过 ') + limit + ' MB 门槛');
+  const r8 = data.r8 || {};
+  row('R8 配置',[r8.version,r8.mode].filter(Boolean).join(' · ') || '—',data.r8 ? '来自 AAB 的 r8.json' : '缺少 R8 构建统计');
+  for (const [key,name] of Object.entries({obfuscation:'混淆比例',optimization:'优化比例',shrinking:'缩减比例'})) {
+    const n = r8[key];
+    row(name,n == null ? '—' : Number(n.toFixed(4)) + '%',
+      n == null ? '不可判定，请核对 Play Console' : !over ? '未触发大小门槛' : n >= 25 ? '达到 25%' : '低于 25%',
+      n == null || !over ? null : n >= 25);
+  }
+  if (data.mapped) row('映射表改名率', (100*data.renamed/data.mapped).toFixed(1)+'% · '+data.renamed+'/'+data.mapped,'proguard.map 中全限定类名改变的比例，含包名变化');
+  if (data.classes) row('短类名占比', (100*data.short/data.classes).toFixed(1)+'% · '+data.short+'/'+data.classes,'辅助统计，不参与政策判断');
+  const hint = document.createElement('p');
+  hint.className = 'description';
+  hint.textContent = '混淆、优化、缩减比例按 R8 stats 中对应受限百分比的补数计算。短类名仅统计 DEX 定义中末段为 1–2 个英文字母的类，包含第三方库。结算版本取自清单 com.google.android.play.billingclient.version 声明，无法验证实际依赖。';
+  results.append(hint);
+  $('#review-export').onclick = () => {
+    const report = {generated:new Date().toISOString(),rules:'2026-12',platform:$('#review-platform').selectedOptions[0].text,category:$('#review-category').selectedOptions[0].text,rows,source:data,notes:hint.textContent};
+    saveBlobDownload(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'play-review.json');
+  };
+}
+reviewFile.onchange = () => reviewPlayFiles([...reviewFile.files]);
+$('#review-category').onchange = $('#review-platform').onchange = renderPlayReview;
+$('[data-side-app-tab="play-review"]').onclick = () => {
+  for (const id of ['welcome','device-command-home','command-panel','emulator-panel']) $('#' + id).classList.add('hidden');
+  $('#app-debug-panel').classList.remove('hidden');
+  $('#app-debug-device').textContent = '本地分析 · 无需设备';
+  selectAppTab('play-review');
+};

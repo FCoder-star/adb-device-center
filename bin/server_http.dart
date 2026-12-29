@@ -38,6 +38,7 @@ Future<void> _handle(HttpRequest request) async {
     final path = request.uri.path;
     final isMutating = request.method != 'GET' && request.method != 'HEAD';
     const binaryUploadPaths = {
+      '/api/packages/play-review',
       '/api/packages/inspect',
     };
     final isBinaryUpload =
@@ -124,6 +125,9 @@ Future<void> _handle(HttpRequest request) async {
     final wirelessMatch = RegExp(r'^/api/adb/wireless/(pair|connect|disconnect)$').firstMatch(path);
     if (wirelessMatch != null && request.method == 'POST') {
       return _json(request, await _wirelessAdb.action(wirelessMatch.group(1)!, await _body(request)));
+    }
+    if (path == '/api/packages/play-review' && request.method == 'POST') {
+      return _json(request, await reviewUpload(request));
     }
     if (path == '/api/packages/inspect' && request.method == 'POST') {
       return _json(request, await _androidArtifacts.prepare(request, '', compareOnly: true));
