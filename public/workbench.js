@@ -200,3 +200,14 @@ benchTool('tuning', '系统参数快捷调节', '修改会保留在设备上。�
   }
   refresh();
 });
+
+benchTool('network', 'Wi-Fi 与网络诊断', '检测通过无线接口分别 ping 1.1.1.1 和 example.com。域名解析使用设备当前 DNS，超时不一定代表断网。', (body, send) => {
+  function refresh(probe) {
+    send('network', {probe}, fields => {
+      body.replaceChildren();
+      benchButton(body, '检测 IP 与域名连通性', () => refresh(true));
+      benchFields(body, fields);
+    });
+  }
+  refresh(false);
+});

@@ -190,6 +190,53 @@ Future<Object> _workbench(Map<String, dynamic> body) async {
           };
         }),
       );
+    case 'network':
+      Future<String> read(List<String> command) async {
+        try {
+          return await run(['shell', ...command]);
+        } catch (_) {
+          return '';
+        }
+      }
+      final wifi = await read(['cmd', 'wifi', 'status']);
+      final routes = await read(['ip', '-4', 'route', 'show', 'table', 'all']);
+      final gateway = RegExp(r'default via ([\d.]+) dev (wlan\d+)')
+          .firstMatch(routes);
+      final nic = gateway?[2] ?? 'wlan0';
+      final addr = await read(['ip', '-4', 'addr', 'show', nic]);
+      final fields = <String, String>{
+        'Wi-Fi': wifi.split('\n').first,
+        'SSID':
+            RegExp(r'\bSSID: (.*?), BSSID:').firstMatch(wifi)?[1] ?? '未连接或受限',
+        '信号':
+            RegExp(r'RSSI: (-?\d+)')
+                .firstMatch(wifi)?[1]
+                ?.replaceFirstMapped(RegExp(r'$'), (_) => ' dBm') ??
+            '',
+        '频率': RegExp(r'Frequency: ([^,\n]+)').firstMatch(wifi)?[1] ?? '',
+        '接口': nic,
+        'IPv4': RegExp(r'inet ([\d./]+)').firstMatch(addr)?[1] ?? '',
+        '网关': gateway?[1] ?? '',
+        '私人 DNS': await read(['settings', 'get', 'global', 'private_dns_mode']),
+      };
+      if (body['probe'] == true) {
+        for (final host in ['1.1.1.1', 'example.com']) {
+          final ping = await read([
+            'ping',
+            '-I',
+            nic,
+            '-c',
+            '1',
+            '-W',
+            '2',
+            host,
+          ]);
+          fields[host] =
+              RegExp(r'time[=<][\d.]+ ?ms').firstMatch(ping)?[0] ??
+              '无回应，可能未连接或 ICMP 受限';
+        }
+      }
+      return fields;
     // commands
     default:
       throw ArgumentError('未知操作');

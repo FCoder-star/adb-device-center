@@ -52,3 +52,11 @@ test('系统参数快捷调节', async t => {
   await p.selectOption('#app-tab-tuning select','1.3');
   assert.ok(await p.getByRole('button',{name:'应用',exact:true}).isEnabled());
 });
+test('Wi-Fi 与网络诊断', async t => {
+  const p = await setup(t, {'/api/devices':[phone], '/api/workbench':{SSID:'Studio WiFi'}});
+  await p.evaluate(() => { showAppDebug(); selectAppTab('network'); });
+  await p.locator('#app-tab-network').getByText('Studio WiFi', { exact:true }).first().waitFor({timeout:3000});
+  const request = p.waitForRequest(r => r.url().endsWith('/workbench'));
+  await p.getByText('检测 IP 与域名连通性').click();
+  assert.equal((await request).postDataJSON().probe,true);
+});
