@@ -38,10 +38,10 @@ final class WebViewController: NSViewController, WKUIDelegate, WKNavigationDeleg
     let html = """
     <!doctype html>
     <html lang="zh-CN"><head><meta charset="utf-8"><style>
-      body { margin: 0; height: 100vh; display: grid; place-items: center; background: #0c121e; color: #dbe4ef; font: 14px -apple-system, BlinkMacSystemFont, sans-serif; }
-      .box { text-align: center; padding: 28px 36px; border: 1px solid #263247; border-radius: 14px; background: #101827; }
+      body { margin: 0; height: 100vh; display: grid; place-items: center; background: #101011; color: #ebe7e1; font: 14px -apple-system, BlinkMacSystemFont, sans-serif; }
+      .box { text-align: center; padding: 28px 36px; border: 1px solid #393837; border-radius: 14px; background: #19191b; }
       .title { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
-      .sub { color: #8b9aaf; font-size: 12px; }
+      .sub { color: #aaa69f; font-size: 12px; }
     </style></head><body><div class="box"><div class="title">正在启动 Device Center…</div><div class="sub">正在初始化本地服务，请稍候</div></div></body></html>
     """
     webView.loadHTMLString(html, baseURL: nil)
@@ -55,10 +55,10 @@ final class WebViewController: NSViewController, WKUIDelegate, WKNavigationDeleg
     let html = """
     <!doctype html>
     <html lang="zh-CN"><head><meta charset="utf-8"><style>
-      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0c121e; color: #dbe4ef; font: 14px -apple-system, BlinkMacSystemFont, sans-serif; padding: 24px; box-sizing: border-box; }
-      .box { max-width: 680px; width: 100%; padding: 24px 28px; border: 1px solid #4c232a; border-radius: 14px; background: #141925; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #101011; color: #ebe7e1; font: 14px -apple-system, BlinkMacSystemFont, sans-serif; padding: 24px; box-sizing: border-box; }
+      .box { max-width: 680px; width: 100%; padding: 24px 28px; border: 1px solid #4c232a; border-radius: 14px; background: #202022; }
       h1 { font-size: 16px; margin: 0 0 12px; color: #ff8e9e; }
-      pre { white-space: pre-wrap; word-break: break-word; background: #0b1019; padding: 12px; border-radius: 8px; color: #b8c4d4; font-size: 12px; max-height: 360px; overflow: auto; }
+      pre { white-space: pre-wrap; word-break: break-word; background: #121213; padding: 12px; border-radius: 8px; color: #bdb8af; font-size: 12px; max-height: 360px; overflow: auto; }
     </style></head><body><div class="box"><h1>本地服务启动失败</h1><pre>\(escaped)</pre></div></body></html>
     """
     webView.loadHTMLString(html, baseURL: nil)

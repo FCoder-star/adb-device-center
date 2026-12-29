@@ -1,7 +1,7 @@
-// Highlight the active entry among the three workspace nav buttons (visual only).
+// Keep the active workspace entry and its breadcrumb in sync.
 function markWorkspaceNav(target) {
   ['#show-device-home', '#show-app-debug', '#show-app-data', '#show-device-controls', '#show-system-files', '#show-emulators', '#show-connections'].forEach((selector) => $(selector).classList.toggle('active', selector === target));
-  setTopbarBreadcrumb($(target).textContent.trim());
+  setTopbarBreadcrumb($(target).title || $(target).textContent.trim());
 }
 
 function setTopbarBreadcrumb(section, page = '') {
@@ -69,7 +69,7 @@ async function refreshDevices() {
       const name = device.deviceName || device.avdName || device.model || device.serial;
       const connection = device.platform === 'android' ? ({ usb: 'USB', wireless: '无线', emulator: '模拟器' })[device.connectionKind] || '' : device.transport === 'wired' ? '有线' : device.transport || '';
       return `<button class="device ${device.serial === state.selectedSerial ? 'active' : ''}" data-serial="${escapeHtml(device.serial)}"><strong>${escapeHtml(name)}${connection ? ` · ${escapeHtml(connection)}` : ''}</strong><small>${type} · ${escapeHtml(device.osVersion || device.androidVersion || '版本未知')} · ${escapeHtml(device.state)}<br>${escapeHtml(device.serial)}</small></button>`;
-    }).join('') : '<div class="empty">未发现已连接设备。请连接 Android / iOS 设备或启动模拟器。</div>';
+    }).join('') : '<div class="empty">暂无设备连接</div>';
     holder.querySelectorAll('.device').forEach((button) => button.onclick = () => chooseConnection(button.dataset.serial));
     updateDeviceOverview();
     syncGlobalTargets();
@@ -482,7 +482,10 @@ for (const group of sidebarGroups) {
     $('#show-app-debug').closest('.app-debug-nav').classList.add('sidebar-group');
     $('#show-app-debug').closest('.app-debug-nav').dataset.sidebarGroup = group.id;
   } else {
-    $('#show-emulators').insertAdjacentHTML('beforebegin', `<div class="sidebar-group" data-sidebar-group="${group.id}"><button type="button" class="emulator-link" id="${group.button}"></button><nav id="${group.menu}" class="app-debug-menu hidden"></nav></div>`);
+    $('.sidebar').insertAdjacentHTML('beforeend', `<div class="sidebar-group" data-sidebar-group="${group.id}"><button type="button" class="emulator-link" id="${group.button}"></button><nav id="${group.menu}" class="app-debug-menu hidden"></nav></div>`);
+  }
+  if (group.id === 'controls') {
+    $(`#${group.button}`).parentElement.insertAdjacentHTML('beforebegin', '<div id="device-tools-label" class="side-label side-gap">设备工具</div>');
   }
   const button = $(`#${group.button}`);
   button.innerHTML = `${sidebarIcon(group.icon)}<span>${group.label}</span>`;
@@ -518,6 +521,7 @@ function syncSidebarCapabilities() {
     const hidden = isIosPhysicalDevice() || !$(`#${group.menu}`).querySelector('[data-side-app-tab]:not(.hidden)');
     $(`#${group.button}`).closest('.sidebar-group').classList.toggle('hidden', hidden);
   }
+  $('#device-tools-label').classList.toggle('hidden', !$('.sidebar-group[data-sidebar-group="controls"]:not(.hidden), .sidebar-group[data-sidebar-group="system"]:not(.hidden)'));
 }
 $('#refresh-apps').onclick = loadApps; $('#app-search').oninput = renderApps;
 
