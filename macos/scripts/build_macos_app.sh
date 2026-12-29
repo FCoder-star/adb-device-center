@@ -110,6 +110,7 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources/tools"
 
 echo "==> Copying Info.plist and web assets"
 cp "$ROOT/macos/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
+cp "$ROOT/macos/Resources/DeviceCenter.icns" "$APP_BUNDLE/Contents/Resources/DeviceCenter.icns"
 /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion $MIN_MACOS" "$APP_BUNDLE/Contents/Info.plist" >/dev/null
 cp -R "$ROOT/public" "$APP_BUNDLE/Contents/Resources/public"
 

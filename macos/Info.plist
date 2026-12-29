@@ -8,6 +8,8 @@
   <string>Device Center</string>
   <key>CFBundleExecutable</key>
   <string>DeviceCenter</string>
+  <key>CFBundleIconFile</key>
+  <string>DeviceCenter.icns</string>
   <key>CFBundleIdentifier</key>
   <string>com.fcoder.device-center</string>
   <key>CFBundleInfoDictionaryVersion</key>
