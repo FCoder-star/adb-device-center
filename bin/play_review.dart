@@ -504,6 +504,22 @@ Map<String, Object> packageSizes(List<PackageEntry> entries, int fileSize) {
   return {'file': fileSize, 'packed': group(true), 'size': group(false)};
 }
 
+// Only signer certificates count. Exclude public-key and source-stamp digests.
+Map<String, String> facebookKeyHashes(ProcessResult verification) {
+  if (verification.exitCode != 0) return {};
+  final pattern = RegExp(
+    r'^Signer #(\d+) certificate SHA-1 digest: ([a-fA-F0-9]{40})[ \t]*\r?$',
+    multiLine: true,
+  );
+  return {
+    for (final match in pattern.allMatches(verification.stdout.toString()))
+      match[1]!: base64Encode([
+        for (var i = 0; i < 40; i += 2)
+          int.parse(match[2]!.substring(i, i + 2), radix: 16),
+      ]),
+  };
+}
+
 Map<String, String> apkSchemes(String output, bool sidecar) {
   final schemes = {
     for (final version in ['1', '2', '3', '3.1', '4']) 'V$version': '未验证',
@@ -571,6 +587,7 @@ Future<Map<String, Object>> signingReport(
         file.path,
       ]);
       final output = result.stdout.toString();
+      report['facebookKeyHashes'] = facebookKeyHashes(result);
       report['schemes'] = apkSchemes(output, sidecar != null);
       report['status'] = result.exitCode == 0
           ? 'APK 验签通过'

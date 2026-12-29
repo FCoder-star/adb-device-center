@@ -51,6 +51,12 @@ dart run bin/server.dart
 - 配置第三方登录时使用对应的**证书指纹**。启用 Google Play 应用签名后，上传证书可能不同于线上应用签名证书。底部的文件哈希用于比对文件。MD5 和 SHA-1 仅供兼容旧平台。
 - 文件和密码经本机回环服务传给 Java 标准输入，查看器不会保存密钥库和密码，也不会导出私钥。仅处理你信任的文件。
 
+### Facebook 登录 Key Hash
+
+在「签名文件查看」点击「APK · Facebook Key Hash」，或在「Google Play 提审检查」选择已签名 APK。验签成功后按签名者分别复制 Key Hash，填入 Facebook 开发者后台 Android 平台的 Key Hashes。也可直接在密钥库查看器选择签名别名读取。
+
+计算方式为签名证书 DER 的 SHA-1 原始摘要经标准 Base64 编码。调试、发布、Play 应用签名可能使用不同证书。线上版本请使用 Play 实际分发的 APK 或应用签名证书，AAB 上传证书可能不同。
+
 ## Google Play 提审检查
 
 ![Google Play 提审检查示例，显示目标 API、结算库、DEX 大小和 R8 三项比例](docs/images/review.png)

@@ -56,6 +56,18 @@ function renderPlayReview() {
   const target = Number($('#review-platform').value);
   const limit = Number($('#review-category').value);
   const over = data.dexBytes > limit * 1e6;
+  const hashes = data.signing?.facebookKeyHashes;
+  if (hashes) {
+    const card = document.createElement('section');
+    card.className = 'review-group';
+    card.innerHTML = '<strong>Facebook 登录 · Key Hash</strong><p class="description"></p>';
+    const fields = Object.entries(hashes).map(([index,value]) => ['签名者 #' + index,value]);
+    card.querySelector('p').textContent = fields.length
+      ? '复制到 Facebook 开发者后台 Android 平台的 Key Hashes。Google Play 分发请使用实际下发的 APK。'
+      : '未取得已验证的签名证书，请检查 APK 和签名验证结果。';
+    benchFields(card,Object.fromEntries(fields));
+    results.append(card);
+  }
   const rows = [];
   function row(name, value, note, ok = null) {
     const element = document.createElement('div');

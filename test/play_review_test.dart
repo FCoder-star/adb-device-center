@@ -12,6 +12,18 @@ void check(bool value, String label) {
 }
 
 Future<void> main(List<String> args) async {
+  const digest = "380464e65d62edcb99e0d3d30e6618cd0ba786e5";
+  const log =
+      "Signer #1 certificate SHA-1 digest: $digest\nSigner #1 public key SHA-1 digest: $digest\nSigner #2 certificate SHA-1 digest: $digest";
+  final hashes = facebookKeyHashes(ProcessResult(1, 0, log, ""));
+  check(
+    hashes.length == 2 && hashes["1"] == "OARk5l1i7cuZ4NPTDmYYzQunhuU=",
+    "Facebook Key Hash matches OpenSSL",
+  );
+  check(
+    facebookKeyHashes(ProcessResult(1, 1, log, "")).isEmpty,
+    "reject unverified signer output",
+  );
   final flags =
       reviewManifest(
             '<manifest><uses-sdk android:targetSdkVersion="36"/><application android:debuggable="true" android:allowBackup="false" android:networkSecurityConfig="@xml/network"/></manifest>',

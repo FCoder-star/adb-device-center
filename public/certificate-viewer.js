@@ -9,6 +9,11 @@
     </form>
     <div role="status"></div>
     <div class="bench-body" data-certs></div>`);
+  benchButton(dialog.querySelector('.tool-head'),'APK · Facebook Key Hash', () => {
+    dialog.close();
+    $('[data-side-app-tab="play-review"]').click();
+    $('#review-file').click();
+  });
   const form = dialog.querySelector('form');
   const [picker,password] = form.querySelectorAll('input');
   const name = form.querySelector('code');
@@ -78,6 +83,11 @@
         benchFields(details,{'SHA-1':format(sha1),MD5:format(md5),'SHA-256':format(sha256),'SHA-512':format(sha512),
           '别名':alias || '无','类型 / 链序号':type,'日期状态':({InDate:'在有效期内',Expired:'已过期',NotYetValid:'尚未生效'})[valid],
           '生效时间 UTC':start,'到期时间 UTC':end,'主体':subject,'颁发者':issuer,'序列号':serial,'签名算法':algorithm,'公钥算法':key});
+        const hex = sha1.replaceAll(':','');
+        if (/^[0-9a-f]{40}$/i.test(hex) && (!type.includes('/') || type.includes(' 1/'))) {
+          const binary = hex.match(/../g).map(pair => String.fromCharCode(parseInt(pair,16))).join('');
+          benchFields(details,{'Facebook Key Hash':btoa(binary)});
+        }
         raw.lastChild.replaceChildren();
         benchFields(raw.lastChild,{'SHA-1':format(hashes[0]),MD5:format(hashes[1]),'SHA-256':format(hashes[2])});
       };

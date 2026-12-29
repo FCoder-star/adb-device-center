@@ -197,3 +197,17 @@ test('certificate viewer separates hashes, switches aliases and clears secrets',
   await p.keyboard.press('Escape');
   await dialog.locator('select').waitFor({state:'detached'});
 });
+test('Facebook Key Hash shows verified APK signers and clears on replacement', async t => {
+  const hash = 'OARk5l1i7cuZ4NPTDmYYzQunhuU=';
+  const data = {'/api/packages/play-review':{warnings:[],dexCount:1,dexBytes:20,signing:{facebookKeyHashes:{1:hash},status:'APK 验签通过'}}};
+  const p = await setup(t,data);
+  await p.click('[data-local-tool=cert-viewer]');
+  await p.getByText('APK · Facebook Key Hash',{exact:true}).click();
+  const fixture = {name:'demo.apk',mimeType:'application/octet-stream',buffer:Buffer.from('fixture')};
+  await p.setInputFiles('#review-file',fixture);
+  await p.getByText(hash,{exact:true}).waitFor({timeout:5000});
+  data['/api/packages/play-review'].signing = {facebookKeyHashes:{},status:'验签失败'};
+  await p.setInputFiles('#review-file',fixture);
+  await p.getByText(/未取得已验证/).waitFor({timeout:5000});
+  assert.equal(await p.getByText(hash,{exact:true}).count(),0);
+});
