@@ -12,6 +12,16 @@ void check(bool value, String label) {
 }
 
 Future<void> main(List<String> args) async {
+  final perms =
+      reviewManifest(
+            '<manifest><uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission-sdk-23 android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/><uses-permission android:name="android.permission.INTERNET"/></manifest>',
+            true,
+          )['permissions']
+          as List;
+  check(
+    perms.length == 2 && perms.last['max'] == '32',
+    'sensitive permissions and maxSdkVersion',
+  );
   final elf = ByteData(120)
     ..setUint32(0, 0x7f454c46)
     ..setUint8(4, 2)

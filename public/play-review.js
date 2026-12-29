@@ -115,4 +115,8 @@ function renderPackageChecks(results, data) {
       data.native.map(n => [n.name,n.alignment == null ? 'ELF 未知' : n.alignment >= 16384 ? 'ELF 已对齐' : 'ELF 不兼容',
         (n.alignment ? '最小 LOAD 对齐 ' + n.alignment + ' B · ' : '') + 'ZIP ' + n.zip]));
   }
+  if (data.permissions) {
+    section('敏感权限',data.permissions.length + ' 项声明 · 请核对实际用途',
+      data.permissions.map(p => [p.name + (p.max ? ' · ≤ API ' + p.max : ''),p.category,p.advice]));
+  }
 }

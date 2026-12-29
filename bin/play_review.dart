@@ -63,9 +63,19 @@ Map<String, Object?> reviewManifest(String text, bool aab) {
       : text.split(RegExp(r'\s*E: '));
   String? target, pkg;
   final versions = <String>{};
+  final permissions = <Map<String, String>>[];
   bool billing = false;
   for (final node in nodes) {
     final tag = RegExp(r'^<?([\w-]+)').firstMatch(node)?[1];
+    if (tag == 'uses-permission' ||
+        tag == 'uses-permission-sdk-23' ||
+        tag == 'uses-permission-sdk-m') {
+      final p = permissionReview(
+        attr(node, 'name'),
+        attr(node, 'maxSdkVersion'),
+      );
+      if (p != null) permissions.add(p);
+    }
     if (tag == 'manifest') pkg = attr(node, 'package');
     if (tag == 'uses-sdk') target = attr(node, 'targetSdkVersion');
     if (tag == 'uses-permission' &&
@@ -82,6 +92,7 @@ Map<String, Object?> reviewManifest(String text, bool aab) {
     'target': target,
     'billing': versions.toList(),
     'permission': billing,
+    'permissions': permissions,
   };
 }
 
@@ -277,4 +288,43 @@ Future<Map<String, Object?>> reviewPackage(File file, bool aab) async {
     }
   }
   return result;
+}
+
+final _permissionRules = <String, (String, String)>{
+  'ACCESS_BACKGROUND_LOCATION': ('后台定位', '确认核心场景确需后台访问，准备显著披露和权限声明'),
+  'ACCESS_FINE_LOCATION': ('精确定位', '优先使用大致位置，仅在核心功能需要时请求精确位置'),
+  'ACCESS_COARSE_LOCATION': ('大致定位', '使用时申请，并核对数据安全表'),
+  'READ_MEDIA_IMAGES': ('照片', '仅偶尔选取图片时优先使用系统照片选择器；广泛访问需说明核心用途'),
+  'READ_MEDIA_VIDEO': ('视频', '广泛访问需核实核心用途，优先使用系统照片选择器'),
+  'READ_MEDIA_VISUAL_USER_SELECTED': ('选定媒体', '兼容用户仅授权部分照片和视频的情况'),
+  'READ_MEDIA_AUDIO': ('音频', '只读取必要音频，按需请求'),
+  'POST_NOTIFICATIONS': ('通知', 'Android 13 起处理通知授权与拒绝场景'),
+  'MANAGE_EXTERNAL_STORAGE': ('所有文件访问', '受限权限，核对准入用途与 Play 声明，优先使用系统文件选择器'),
+  'READ_EXTERNAL_STORAGE': ('共享存储', '核对旧版兼容范围，按目标 API 迁移至媒体权限或选择器'),
+  'WRITE_EXTERNAL_STORAGE': ('存储写入', '核对分区存储兼容性，移除无效声明'),
+  'CAMERA': ('相机', '仅在使用拍摄功能时请求'),
+  'RECORD_AUDIO': ('麦克风', '录制前说明用途并检查后台录音限制'),
+  'READ_CONTACTS': ('通讯录', '限制读取范围并核对数据安全披露'),
+  'QUERY_ALL_PACKAGES': ('应用列表', '受限权限，优先声明具体 queries'),
+  'REQUEST_INSTALL_PACKAGES': ('安装应用', '核对允许的核心用途与 Play 权限声明'),
+  'READ_PHONE_STATE': ('电话状态', '确认确需电话状态并核对标识符访问限制'),
+  for (final key in [
+    'READ_SMS',
+    'SEND_SMS',
+    'RECEIVE_SMS',
+    'READ_CALL_LOG',
+    'WRITE_CALL_LOG',
+  ])
+    key: ('短信或通话记录', '受限权限，核对默认处理程序资格或允许的例外'),
+};
+Map<String, String>? permissionReview(String? name, String? max) {
+  if (name == null || !name.startsWith('android.permission.')) return null;
+  final rule = _permissionRules[name.substring('android.permission.'.length)];
+  if (rule == null) return null;
+  return {
+    'name': name,
+    'category': rule.$1,
+    'advice': rule.$2,
+    if (max != null) 'max': max,
+  };
 }
