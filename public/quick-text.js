@@ -137,6 +137,28 @@
   const canSend = () => selectedDevice()?.state === 'device' && !isIosDevice() && hasCapability('inputText');
   const setBusy = (busy) => buttons.forEach((button) => { button.disabled = busy; });
 
+  const toggle = $('#adb-toggle');
+  function setOpen(open) {
+    direct.classList.toggle('hidden', !open);
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) {
+      const device = selectedDevice();
+      $('#adb-direct-device').textContent = device.deviceName || device.model || device.serial;
+      field.focus();
+    }
+  }
+  toggle.onclick = () => setOpen(canSend() && direct.classList.contains('hidden'));
+  function dismiss(event) {
+    if (!direct.classList.contains('hidden') && !direct.contains(event.target) && !toggle.contains(event.target)) setOpen(false);
+  }
+  document.addEventListener('pointerdown', dismiss);
+  document.addEventListener('focusin', dismiss);
+  direct.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !event.isComposing) {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
   field.oninput = () => {
     status.textContent = /[^ -~]/.test(field.value) ? '中文和 Emoji 需在手机上切换到 ADB Keyboard' : hint;
   };
@@ -180,6 +202,7 @@
   direct.onsubmit = sendText;
   $('#text-input-form').onsubmit = sendText;
   onTargetChange(() => {
+    setOpen(false);
     setBusy(false);
     field.value = '';
     status.textContent = hint;

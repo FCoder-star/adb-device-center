@@ -63,7 +63,7 @@ test('local presets can be edited and sensitive values remain masked during inpu
   } finally { await browser.close(); }
 });
 
-test('sidebar sends single-line text to the selected Android device only', async () => {
+test('topbar sends single-line text to the selected Android device only', async () => {
   const { browser, page, url } = await browserFixture();
   try {
     const sent = [];
@@ -87,6 +87,11 @@ test('sidebar sends single-line text to the selected Android device only', async
     await page.goto(url);
     const field = page.locator('#adb-direct-text');
     const text = " a b & ' $ ;  ";
+    await page.click('#adb-toggle');
+    assert.equal(await field.evaluate((el) => document.activeElement === el), true);
+    await field.press('Escape');
+    assert.equal(await field.isVisible(), false);
+    await page.click('#adb-toggle');
     await field.fill(text);
     await field.press('Enter');
     await page.getByText('已发送，请在手机上确认输入结果。').waitFor();
@@ -94,12 +99,13 @@ test('sidebar sends single-line text to the selected Android device only', async
     await field.fill('draft');
     await page.selectOption('#global-device', 'phone-1');
     assert.equal(await field.inputValue(), '');
+    await page.click('#adb-toggle');
     await field.fill('你好 👋');
     await page.click('#adb-direct button');
     await page.getByText(/请在手机上安装、启用并切换/).waitFor();
     assert.equal(await field.inputValue(), '你好 👋');
     await page.selectOption('#global-device', 'phone-2');
-    await field.waitFor({ state: 'hidden' });
+    await page.locator('#adb-toggle').waitFor({ state: 'hidden' });
     assert.deepEqual(sent, [
       ['/api/devices/phone-0/input-text', 'POST', { text }],
       ['/api/devices/phone-1/input-text', 'POST', { text: '你好 👋' }],

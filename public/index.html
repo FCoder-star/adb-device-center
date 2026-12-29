@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Device Center</title>
-    <link rel="stylesheet" href="/styles.css?v=adb-direct-1" />
+    <link rel="stylesheet" href="/styles.css?v=adb-direct-2" />
   </head>
   <body>
     <main class="app-shell">
@@ -12,7 +12,20 @@
         <div class="brand"><span class="mark">D</span><span>Device Center</span></div>
         <nav class="topbar-breadcrumb" aria-label="当前位置"><span id="breadcrumb-section">设备工作台</span><span id="breadcrumb-divider" class="hidden" aria-hidden="true">/</span><strong id="breadcrumb-page" class="hidden" aria-current="page"></strong></nav>
         <div class="topbar-targets">
-          <div class="topbar-device"><label for="global-device">当前设备</label><select id="global-device" aria-label="当前设备"><option value="">正在读取设备…</option></select><button id="global-connect" class="button hidden" type="button">连接设备</button></div>
+          <div class="topbar-device"><label for="global-device">当前设备</label><select id="global-device" aria-label="当前设备"><option value="">正在读取设备…</option></select><button id="global-connect" class="button hidden" type="button">连接设备</button>
+            <button id="adb-toggle" class="button hidden" type="button" aria-controls="adb-direct" aria-expanded="false" aria-label="ADB 输入" title="ADB 输入">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1m4 0h.1m4 0h.1m4 0h.1M6 12h.1m4 0h.1m4 0h.1m4 0h.1M8 15h8"/></svg>
+              <span>ADB 输入</span>
+            </button>
+            <form id="adb-direct" class="hidden" autocomplete="off">
+              <label for="adb-direct-text">ADB 直接输入 · <span id="adb-direct-device"></span></label>
+              <div class="adb-direct-row">
+                <input id="adb-direct-text" type="text" required maxlength="4000" placeholder="输入后按回车" spellcheck="false" autocapitalize="off" aria-describedby="adb-direct-status" />
+                <button type="submit" class="button primary">发送</button>
+              </div>
+              <small id="adb-direct-status" role="status">先点选手机上的输入框</small>
+            </form>
+          </div>
           <div class="app-target-bar"><label for="app-target-package">目标应用</label><select id="app-target-package" disabled><option value="">请先连接设备</option></select><button id="global-refresh-apps" class="icon-button" type="button" title="刷新应用列表" aria-label="刷新目标应用列表" disabled>↻</button></div>
         </div>
         <div class="connection" id="connection-status"><span></span>正在检测本地服务</div>
@@ -26,14 +39,6 @@
             <button class="emulator-link" id="show-connections" title="USB / 无线连接"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 16a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="20" r=".8" fill="currentColor" stroke="none"/></svg>连接设备</button>
             <button class="emulator-link" id="show-emulators" title="模拟器管理"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 5h4m-3 14h2"/></svg>模拟器</button>
           </div>
-          <form id="adb-direct" class="hidden" autocomplete="off">
-            <label for="adb-direct-text">ADB 直接输入</label>
-            <div class="adb-direct-row">
-              <input id="adb-direct-text" type="text" required maxlength="4000" placeholder="输入后按回车" spellcheck="false" autocapitalize="off" aria-describedby="adb-direct-status" />
-              <button type="submit" class="button primary">发送</button>
-            </div>
-            <small id="adb-direct-status" role="status">先点选手机上的输入框</small>
-          </form>
         </section>
         <div class="side-label side-gap hidden" id="command-side-label">检测命令</div>
         <nav id="command-list" class="command-list"></nav>
@@ -158,8 +163,8 @@
     <script src="/files.js?v=20261229-macos-1"></script>
     <script src="/logs.js?v=20261229-macos-1"></script>
     <script src="/app-data.js?v=20261016-1"></script>
-    <script src="/app.js?v=adb-direct-1"></script>
-    <script src="/quick-text.js?v=adb-direct-1"></script>
+    <script src="/app.js?v=adb-direct-2"></script>
+    <script src="/quick-text.js?v=adb-direct-2"></script>
     <script src="/scrcpy.js?v=20261229-macos-1"></script>
     <script src="/android-tools.js?v=20261229-macos-1"></script>
     <script src="/wireless.js?v=20260923-topbar-1"></script>
