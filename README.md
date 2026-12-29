@@ -5,6 +5,16 @@
 Simulator 通过 Xcode `simctl` 工作，iOS 真机通过 `devicectl` 发现。各工具链独立检测，缺少其中一套
 不会影响另一套功能。
 
+## 界面预览
+
+![Device Center 首页，提供真机连接和模拟器管理入口](docs/images/welcome.png)
+
+| 设备检测 | 应用调试 |
+| :--- | :--- |
+| [![查看处理器、内存、电池和屏幕等硬件信息](docs/images/inspection.png)](docs/images/inspection.png) | [![安装 APK 或 AAB、对比安装包并查看安装结果](docs/images/debug.png)](docs/images/debug.png) |
+
+截图中的设备信息为模拟数据。点击缩略图可查看大图。
+
 ## 启动
 
 ```bash
