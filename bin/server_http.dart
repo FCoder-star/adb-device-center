@@ -76,6 +76,9 @@ Future<void> _handle(HttpRequest request) async {
         )) {
       return;
     }
+    if (path == '/api/workbench' && request.method == 'POST') {
+      return _json(request, await _workbench(await _body(request)));
+    }
     if (path == '/api/reproductions' && request.method == 'GET') return _json(request, _testWorkflow.recordings.values.map((record) => record.toJson()).toList());
     final workflowMatch = RegExp(r'^/api/devices/([^/]+)/reproduction(?:/(start|discard))?$').firstMatch(path);
     if (workflowMatch != null) {

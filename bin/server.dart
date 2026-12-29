@@ -21,6 +21,7 @@ part 'server_http.dart';
 part 'server_apps.dart';
 part 'server_logs.dart';
 part 'server_files.dart';
+part 'server_tools.dart';
 
 final _runtimePaths = RuntimePaths.current;
 final _testWorkflow = TestWorkflow(_requireAdb);

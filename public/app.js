@@ -327,7 +327,8 @@ function selectAppTab(tab) {
     button.classList.toggle('active', active);
     button.setAttribute('aria-current', active ? 'page' : 'false');
   });
-  ['apps', 'logcat', 'deeplink', 'memory', 'preferences', 'text-input', 'media', 'files', 'settings', 'clipboard', 'recording', 'device-time', 'device-actions', 'scrcpy', 'incident', 'package-compare', 'wireless', 'permissions'].forEach((name) => $(`#app-tab-${name}`).classList.toggle('hidden', name !== tab));
+  document.querySelectorAll('.app-debug-content').forEach(panel => panel.classList.toggle('hidden', panel.id !== 'app-tab-' + tab));
+  window.dispatchEvent(new CustomEvent('workspace-tab', {detail: tab}));
   openSidebarForTab(tab);
   if (tab === 'text-input') $('#device-input-text').focus();
   if (tab === 'incident') { updateIncidentTarget(); refreshReproduction(); }
@@ -475,7 +476,7 @@ document.addEventListener('keydown', (event) => {
 });
 // Each category is a first-level accordion; tools are full-width second-level rows.
 const sidebarGroups = [
-  { id: 'debug', button: 'show-app-debug', menu: 'app-debug-menu', label: '应用调试', icon: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01M8 13l-2 2 2 2m8-4 2 2-2 2m-3-5-2 6"/>', items: [['apps', 'APK 管理'], ['package-compare', '两份 APK 对比'], ['incident', '导出问题现场'], ['logcat', '实时 Logcat'], ['deeplink', 'Deep Link']] },
+  { id: 'debug', button: 'show-app-debug', menu: 'app-debug-menu', label: '应用调试', icon: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01M8 13l-2 2 2 2m8-4 2 2-2 2m-3-5-2 6"/>', items: [['apps', 'APK 管理'], ['package-compare', '两份 APK 对比'], ['foreground', '当前页面 Activity'], ['incident', '导出问题现场'], ['logcat', '实时 Logcat'], ['deeplink', 'Deep Link']] },
   { id: 'data', button: 'show-app-data', menu: 'app-data-menu', label: '应用数据', icon: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/>', items: [['memory', '内存 PSS/RSS'], ['preferences', 'SharedPreferences'], ['permissions', '权限与重置']] },
   { id: 'controls', button: 'show-device-controls', menu: 'device-controls-menu', label: '设备操控', icon: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 9h4m-2-2v4m7-2h.01m2 3h.01"/>', items: [['scrcpy', '屏幕投屏'], ['clipboard', '剪贴板'], ['media', '截图'], ['recording', '屏幕录制'], ['device-actions', '快捷设备操作']] },
   { id: 'system', button: 'show-system-files', menu: 'system-files-menu', label: '系统与文件', icon: '<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M3 10h18"/>', items: [['files', '文件推送与下载'], ['device-time', '设备时间'], ['settings', '系统设置']] },
@@ -553,6 +554,7 @@ function applyDeviceCapabilities() {
       button.classList.toggle('hidden', isIosDevice() || !hasCapability('inputText'));
       return;
     }
+    if (document.getElementById("app-tab-" + button.dataset.sideAppTab)?.classList.contains("bench")) { button.classList.toggle("hidden", isIosDevice()); return; }
     const capability = mapping[button.dataset.sideAppTab];
     button.classList.toggle('hidden', Boolean(capability) && capabilities[capability] === false);
   });

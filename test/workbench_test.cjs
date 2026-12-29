@@ -19,3 +19,9 @@ test('detect attach, avoid retarget on detach and restore original phone', async
     assert.equal(await p.evaluate(async () => { await checkConnections(); return state.selectedSerial; }), serial);
   }
 });
+test('当前页面 Activity', async t => {
+  const p = await setup(t, {'/api/devices':[phone], '/api/workbench':{Activity:'demo.Main'}});
+  await p.evaluate(() => { showAppDebug(); selectAppTab('foreground'); });
+  await p.locator('#app-tab-foreground').getByText('demo.Main', { exact:true }).first().waitFor({timeout:3000});
+  assert.ok(await p.locator("#app-tab-foreground").isVisible());
+});
