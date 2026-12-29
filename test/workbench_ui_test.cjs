@@ -68,3 +68,16 @@ test('全局搜索', async t => {
   await p.keyboard.press('Enter');
   assert.ok(await p.locator('#app-tab-ports').isVisible());
 });
+test('开发者工具箱', async t => {
+  const p = await setup(t, {});
+  await p.click('[data-local-tool=utilities]');
+  const input = p.locator('#utilities textarea').first();
+  const output = p.locator('#utilities textarea').last();
+  for (const [mode,value] of [['base','手机📱'],['unbase',null]]) {
+    const s = value ?? await output.inputValue();
+    await p.selectOption('#utilities select', mode);
+    await input.fill(s);
+    await p.click('#utilities .primary');
+  }
+  assert.equal(await output.inputValue(),'手机📱');
+});

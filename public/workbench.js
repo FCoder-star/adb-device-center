@@ -265,3 +265,62 @@ document.addEventListener('keydown', event => {
   }
 });
 onTargetChange(() => searchDialog.close());
+
+function localTool(id, title, content) {
+  const dialog = document.createElement('dialog');
+  dialog.id = id;
+  dialog.className = 'tool-dialog';
+  dialog.setAttribute('aria-label', title);
+  dialog.innerHTML = `<div class="tool-head"><strong>${title}</strong></div><div class="bench-body">${content}</div>`;
+  benchButton(dialog.firstChild, '关闭', () => dialog.close());
+  document.body.append(dialog);
+  const launch = benchButton($('.sidebar'), title, () => dialog.showModal());
+  launch.dataset.localTool = id;
+  launch.className = 'emulator-link';
+  return dialog;
+}
+const utilities = localTool('utilities','开发者工具箱',`
+  <select aria-label="转换方式">
+    <option value="pretty">JSON 格式化</option><option value="min">JSON 压缩</option>
+    <option value="url">URL 编码</option><option value="decode">URL 解码</option>
+    <option value="base">Base64 编码 · UTF-8</option><option value="unbase">Base64 解码 · UTF-8</option>
+    <option value="date">时间戳（秒或毫秒）→ 日期</option><option value="stamp">日期 → 毫秒时间戳</option>
+  </select>
+  <textarea class="tool-textarea" aria-label="输入" placeholder="输入内容，仅在本地处理" spellcheck="false"></textarea>
+  <div class="app-toolbar"><button class="button primary">转换</button><button class="button">复制结果</button><button class="button">清空</button></div>
+  <textarea readonly class="tool-textarea" aria-label="结果" placeholder="转换结果"></textarea><div role="status"></div>`);
+{
+  const [source, result] = utilities.querySelectorAll('textarea');
+  const [convert, copy, clear] = utilities.querySelectorAll('.app-toolbar button');
+  const status = utilities.querySelector('[role=status]');
+  const mode = utilities.querySelector('select');
+  const operations = {
+    pretty: s => JSON.stringify(JSON.parse(s), null, 2),
+    min: s => JSON.stringify(JSON.parse(s)),
+    url: encodeURIComponent, decode: decodeURIComponent,
+    base: s => btoa(Array.from(new TextEncoder().encode(s), n => String.fromCharCode(n)).join('')),
+    unbase: s => new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(s), c => c.charCodeAt(0))),
+    date: s => {
+      if (!/^-?\d{1,13}$/.test(s.trim())) throw new Error('请输入秒或毫秒时间戳');
+      const date = new Date(Number(s) * (Math.abs(Number(s)) < 1e11 ? 1000 : 1));
+      return date.toLocaleString() + '\n' + date.toISOString();
+    },
+    stamp: s => {
+      const ms = Date.parse(s);
+      if (!Number.isFinite(ms)) throw new Error('请输入有效日期，例如 2026-01-01T00:00:00Z');
+      return String(ms);
+    },
+  };
+  source.oninput = mode.onchange = () => { result.value = status.textContent = ''; };
+  convert.onclick = () => {
+    source.oninput();
+    try { result.value = operations[mode.value](source.value); }
+    catch (e) { status.textContent = '转换失败 · ' + e.message; }
+  };
+  copy.onclick = async () => {
+    if (!result.value) return;
+    try { await copyTextToClipboard(result.value); status.textContent = '已复制'; }
+    catch (_) { result.select(); status.textContent = '请手动复制'; }
+  };
+  clear.onclick = () => { source.value = ''; source.oninput(); source.focus(); };
+}
