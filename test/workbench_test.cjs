@@ -39,3 +39,9 @@ test('文件管理器', async t => {
   await p.fill('#app-tab-explorer input[type=search]', 'missing');
   assert.match(await p.innerText('#app-tab-explorer'), /无匹配/);
 });
+test('ADB 端口转发', async t => {
+  const p = await setup(t, {'/api/devices':[phone], '/api/workbench':[{mode:'forward',from:'8080',to:'80'}]});
+  await p.evaluate(() => { showAppDebug(); selectAppTab('ports'); });
+  await p.locator('#app-tab-ports').getByText('移除', { exact:true }).first().waitFor({timeout:3000});
+  assert.match(await p.innerText('#app-tab-ports'), /8080 → 80/);
+});

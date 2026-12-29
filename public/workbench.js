@@ -154,3 +154,27 @@ benchTool('explorer', '文件管理器', '浏览共享存储。点文件名下�
   }
   openDir('/sdcard');
 });
+
+benchTool('ports', 'ADB 端口转发', '仅支持 TCP，已有映射不会被覆盖。只向可信设备开放本地服务。', (body, send) => {
+  const directions = {forward:'电脑 → 手机',reverse:'手机 → 电脑'};
+  function refresh(params = {}) {
+    send('ports', params, rows => {
+      body.innerHTML = `<form class="bench-row"><select aria-label="转发方向"><option value="forward">电脑 → 手机</option><option value="reverse">手机 → 电脑</option></select>
+        <input type="number" min="1" max="65535" required placeholder="监听端口"> → <input type="number" min="1" max="65535" required placeholder="目标端口"><button class="button primary">添加映射</button></form>`;
+      body.firstChild.onsubmit = event => {
+        event.preventDefault();
+        const [mode,from,to] = event.target.elements;
+        refresh({mode:mode.value,from:from.value,to:to.value});
+      };
+      if (!rows.length) body.insertAdjacentHTML('beforeend','<p>当前设备暂无 TCP 映射</p>');
+      for (const item of rows) {
+        const row = document.createElement('div');
+        row.className = 'bench-row';
+        row.textContent = directions[item.mode] + '　' + item.from + ' → ' + item.to;
+        benchButton(row, '移除', () => { if (confirm('移除此映射？')) refresh({...item,remove:true}); });
+        body.append(row);
+      }
+    });
+  }
+  refresh();
+});

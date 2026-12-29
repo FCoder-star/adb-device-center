@@ -109,6 +109,44 @@ Future<Object> _workbench(Map<String, dynamic> body) async {
       };
       if (command != null) await run(['shell', command]);
       return _androidEntries(serial, dir);
+    case 'ports':
+      Future<List<Map<String, String>>> list(String mode) async {
+        final result = await run([mode, '--list']);
+        final rows = <Map<String, String>>[];
+        for (final line in result.split('\n')) {
+          final parts = line.trim().split(RegExp(r'\s+'));
+          if (parts.length != 3 || (mode == 'forward' && parts.first != serial))
+            continue;
+          if (!parts.skip(1).every((s) => RegExp(r'^tcp:\d+$').hasMatch(s)))
+            continue;
+          rows.add({
+            'mode': mode,
+            'from': parts[1].substring(4),
+            'to': parts[2].substring(4),
+          });
+        }
+        return rows;
+      }
+      final mode = body['mode'];
+      if (mode != null) {
+        if (mode != 'forward' && mode != 'reverse') throw ArgumentError('方向无效');
+        String port(String key) {
+          final n = int.tryParse(body[key].toString()) ?? 0;
+          if (n < 1 || n > 65535) throw ArgumentError('端口范围 1–65535');
+          return '$n';
+        }
+
+        final from = port('from'), to = port('to');
+        if (body['remove'] == true) {
+          if (!(await list(mode))
+              .any((r) => r['from'] == from && r['to'] == to))
+            throw StateError('映射已变化，请刷新');
+          await run([mode, '--remove', 'tcp:$from']);
+        } else {
+          await run([mode, '--no-rebind', 'tcp:$from', 'tcp:$to']);
+        }
+      }
+      return [...await list('forward'), ...await list('reverse')];
     // commands
     default:
       throw ArgumentError('未知操作');
