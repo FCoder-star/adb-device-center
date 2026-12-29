@@ -5,8 +5,9 @@
 Device Center is a local Android/iOS device workbench using Dart SDK libraries and vanilla JavaScript.
 
 - `bin/server.dart`: HTTP entry point, executable lookup/caching, and lifecycle management; HTTP routing, devices, apps, logs, files, and media are split into `bin/server_*.dart` parts.
-- Other `bin/*.dart` files: permissions, wireless ADB, scrcpy, APK/AAB handling, incident reports, process runner, uploads, local presets, and reproduction workflows.
+- Other `bin/*.dart` files: runtime paths & tool/Java discovery (`runtime_paths.dart`), permissions, wireless ADB, scrcpy, APK/AAB handling, incident reports, process runner, uploads, local presets, and reproduction workflows.
 - `public/`: `index.html`, shared `styles.css`, core `core.js`/`app.js`, and feature scripts. Scripts share globals; preserve their loading order.
+- `macos/`: native Swift + `WKWebView` Universal macOS `.app` shell (`macos/Sources/*.swift`, `macos/Info.plist`, `macos/scripts/build_macos_app.sh`); `.github/workflows/build-macos-app.yml` builds the Universal `.dmg` for Intel and Apple Silicon.
 - `test/`: standalone Dart tests and CommonJS JavaScript tests.
 - `.device-center/tools/`: local bundletool tooling. `README.md` documents setup and feature limitations; `start.command` launches the service on macOS.
 
@@ -16,6 +17,7 @@ Run commands from the repository root. No package manifest or frontend build ste
 
 - `dart run bin/server.dart`: serve the UI at `http://127.0.0.1:17321` (override loopback port with `DEVICE_CENTER_PORT`).
 - `./start.command`: start or reuse the service and open the browser on macOS.
+- `./macos/scripts/build_macos_app.sh --arch host --bundle-tools`: build a macOS `.app` and `.dmg` on macOS (or `--arch universal` with prebuilt `server-arm64` + `server-x64`).
 - `python3 scripts/check.py`: run all portable checks (Dart analysis, Dart tests, JS syntax checks, and Node tests). Pass `--browser` for Playwright UI tests and `--fixtures <dir>` for Android SDK artifact integration tests.
 - `dart analyze bin test`: statically analyze Dart sources and tests.
 - `dart format <changed.dart>`: format edited Dart files.

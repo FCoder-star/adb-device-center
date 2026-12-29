@@ -224,7 +224,7 @@ async function captureScreenshot(serial) {
       throw new Error(await readErrorMessage(response, '截图失败'));
     }
     const blob = await response.blob();
-    const screenshot = { id: crypto.randomUUID(), serial, url: URL.createObjectURL(blob), size: blob.size, time: new Date() };
+    const screenshot = { id: createUniqueId(), serial, blob, url: URL.createObjectURL(blob), size: blob.size, time: new Date() };
     state.screenshots.unshift(screenshot);
     while (state.screenshots.length > 24) URL.revokeObjectURL(state.screenshots.pop().url);
     renderScreenshotGallery();
@@ -237,7 +237,14 @@ function renderScreenshotGallery() {
   if (!state.screenshots.length) { gallery.classList.add('hidden'); return; }
   gallery.classList.remove('hidden');
   $('#screenshot-count').textContent = `${state.screenshots.length} 张`;
-  $('#screenshot-grid').innerHTML = state.screenshots.map((shot) => `<article class="screenshot-card"><button type="button" class="screenshot-view" data-view-shot="${shot.id}"><img src="${shot.url}" alt="${escapeHtml(shot.serial)} 于 ${escapeHtml(shot.time.toLocaleTimeString())} 的截图"></button><footer><span class="screenshot-meta">${escapeHtml(shot.time.toLocaleTimeString())} · ${(shot.size / 1024).toFixed(0)} KiB</span><div class="screenshot-actions"><a href="${shot.url}" download="${escapeHtml(shot.serial)}-${shot.time.toISOString().replace(/[:.]/g, '-')}.png">下载</a><button type="button" data-remove-shot="${shot.id}">移除</button></div></footer></article>`).join('');
+  $('#screenshot-grid').innerHTML = state.screenshots.map((shot) => `<article class="screenshot-card"><button type="button" class="screenshot-view" data-view-shot="${shot.id}"><img src="${shot.url}" alt="${escapeHtml(shot.serial)} 于 ${escapeHtml(shot.time.toLocaleTimeString())} 的截图"></button><footer><span class="screenshot-meta">${escapeHtml(shot.time.toLocaleTimeString())} · ${(shot.size / 1024).toFixed(0)} KiB</span><div class="screenshot-actions"><a href="${shot.url}" data-download-shot="${shot.id}" download="${escapeHtml(shot.serial)}-${shot.time.toISOString().replace(/[:.]/g, '-')}.png">下载</a><button type="button" data-remove-shot="${shot.id}">移除</button></div></footer></article>`).join('');
+  $('#screenshot-grid').querySelectorAll('[data-download-shot]').forEach((link) => link.onclick = (event) => {
+    if (!window.webkit?.messageHandlers?.deviceCenterDownload) return;
+    const shot = state.screenshots.find((item) => item.id === link.dataset.downloadShot);
+    if (!shot?.blob) return;
+    event.preventDefault();
+    saveBlobDownload(shot.blob, link.getAttribute('download') || 'screenshot.png');
+  });
   $('#screenshot-grid').querySelectorAll('[data-remove-shot]').forEach((button) => button.onclick = () => removeScreenshot(button.dataset.removeShot));
   $('#screenshot-grid').querySelectorAll('[data-view-shot]').forEach((button) => button.onclick = () => showScreenshot(button.dataset.viewShot));
 }
@@ -427,7 +434,7 @@ async function runDeepLink(event) {
 }
 
 $('#refresh-devices').onclick = refreshDevices; $('#run-command').onclick = runCommand;
-$('#copy-command').onclick = async () => { try { await navigator.clipboard.writeText($('#command-text').value); $('#command-state').textContent = '命令已复制'; } catch (_) { $('#command-text').select(); } };
+$('#copy-command').onclick = async () => { try { await copyTextToClipboard($('#command-text').value); $('#command-state').textContent = '命令已复制'; } catch (_) { $('#command-text').select(); } };
 $('#show-device-home').onclick = renderDeviceCommandHome; $('#show-emulators').onclick = showEmulators; $('#refresh-emulators').onclick = showEmulators;
 $('#clear-screenshots').onclick = () => { state.screenshots.forEach((shot) => URL.revokeObjectURL(shot.url)); state.screenshots = []; renderScreenshotGallery(); };
 $('#push-form').onsubmit = uploadFile; $('#pull-form').onsubmit = downloadFile; $('#install-form').onsubmit = installApk;
@@ -840,10 +847,8 @@ logSnapshotButton.onclick = async () => {
   try {
     const deviceEvidence = await api(`/api/devices/${encodeURIComponent(serial)}/logcat/snapshot`, { method: 'POST', body: JSON.stringify({ packageName, limit: 1000 }) });
     const snapshot = { ...deviceEvidence, exportedAt: new Date().toISOString(), liveLog };
-    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' }); const link = document.createElement('a');
-    const url = URL.createObjectURL(blob);
-    link.href = url; link.download = `adb-logcat-snapshot-${serial}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`; document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
+    await saveBlobDownload(blob, `adb-logcat-snapshot-${serial}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
     if (state.selectedSerial === serial) $('#log-status').textContent = '问题快照已导出：设备原始日志 + 当前网页实时日志';
   } catch (error) { if (state.selectedSerial === serial) $('#log-status').textContent = `快照导出失败：${error.message}`; }
   finally { logSnapshotButton.disabled = false; logSnapshotButton.textContent = original; }

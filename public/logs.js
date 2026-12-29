@@ -103,7 +103,7 @@ function renderLogcat() {
   list.querySelectorAll('[data-copy-log-index]').forEach((button) => button.onclick = async (event) => {
     event.preventDefault(); event.stopPropagation();
     const text = eventTexts[Number(button.dataset.copyLogIndex)] || '';
-    try { await navigator.clipboard.writeText(text); button.textContent = '已复制'; setTimeout(() => { button.textContent = '复制'; }, 1200); } catch (_) { button.textContent = '复制失败'; }
+    try { await copyTextToClipboard(text); button.textContent = '已复制'; setTimeout(() => { button.textContent = '复制'; }, 1200); } catch (_) { button.textContent = '复制失败'; }
   });
   if (follow) list.scrollTop = list.scrollHeight;
   if (state.logcatSource) {
@@ -152,7 +152,7 @@ function renderCrashDiagnosis(result) {
   });
   $('#log-recovery-output').querySelectorAll('[data-copy-section]').forEach((button) => button.onclick = async () => {
     const original = button.textContent; const text = button.parentElement.querySelector('pre').textContent;
-    try { await navigator.clipboard.writeText(text); button.textContent = '已复制'; } catch (_) { button.textContent = '复制失败'; }
+    try { await copyTextToClipboard(text); button.textContent = '已复制'; } catch (_) { button.textContent = '复制失败'; }
     setTimeout(() => { button.textContent = original; }, 1400);
   });
 }

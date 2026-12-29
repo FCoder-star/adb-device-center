@@ -96,17 +96,22 @@ Future<Map<String, Object?>> _startRecording(
     }
     final local =
         '${Directory.systemTemp.path}${Platform.pathSeparator}device-center-$stamp.mp4';
-    final process = await Process.start('/usr/bin/script', [
-      '-q',
-      '/dev/null',
-      await _simctlExecutable(),
-      'io',
-      _iosUdid(serial),
-      'recordVideo',
-      '--codec=h264',
-      '--force',
-      local,
-    ], runInShell: false);
+    final Process process;
+    try {
+      process = await Process.start('/usr/bin/script', [
+        '-q',
+        '/dev/null',
+        await _simctlExecutable(),
+        'io',
+        _iosUdid(serial),
+        'recordVideo',
+        '--codec=h264',
+        '--force',
+        local,
+      ], runInShell: false);
+    } on ProcessException catch (error) {
+      throw StateError(formatProcessError(error, toolName: 'iOS 录屏'));
+    }
     final recording = _ScreenRecording(
       '$stamp',
       process,
@@ -144,15 +149,20 @@ Future<Map<String, Object?>> _startRecording(
   final remote = '$remoteDirectory/adb-device-center-$stamp.mp4';
   final local =
       '${Directory.systemTemp.path}${Platform.pathSeparator}adb-device-center-$stamp.mp4';
-  final process = await Process.start(await _requireAdb(), [
-    '-s',
-    serial,
-    'shell',
-    'screenrecord',
-    '--time-limit',
-    '$seconds',
-    remote,
-  ]);
+  final Process process;
+  try {
+    process = await Process.start(await _requireAdb(), [
+      '-s',
+      serial,
+      'shell',
+      'screenrecord',
+      '--time-limit',
+      '$seconds',
+      remote,
+    ], runInShell: false);
+  } on ProcessException catch (error) {
+    throw StateError(formatProcessError(error, toolName: 'adb'));
+  }
   final recording = _ScreenRecording(
     '$stamp',
     process,

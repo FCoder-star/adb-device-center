@@ -136,10 +136,7 @@ async function downloadFile(event) {
     const response = await fetch(`/api/devices/${encodeURIComponent(state.transferSerial)}/files/pull?${parameters}`);
     if (!response.ok) throw new Error(await readErrorMessage(response, '下载失败'));
     const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url; link.download = remotePath.split('/').pop() || 'download.bin'; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    await saveBlobDownload(blob, remotePath.split('/').pop() || 'download.bin');
     output.textContent = `已下载 ${(blob.size / 1024).toFixed(1)} KiB 到电脑。`;
   } catch (error) { output.textContent = error.message; }
 }

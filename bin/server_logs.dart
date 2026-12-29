@@ -97,6 +97,22 @@ Future<void> _streamLogcat(HttpRequest request, String serial) async {
     }
   }
 
+  final Process process;
+  try {
+    process = await Process.start(adb, [
+      '-s',
+      serial,
+      'logcat',
+      '-T',
+      '200',
+      '-v',
+      'threadtime',
+    ], runInShell: false);
+  } on ProcessException catch (error) {
+    throw StateError(formatProcessError(error, toolName: 'adb'));
+  }
+  unawaited(process.stderr.drain<void>());
+
   request.response.headers.contentType = ContentType(
     'text',
     'event-stream',
@@ -104,28 +120,18 @@ Future<void> _streamLogcat(HttpRequest request, String serial) async {
   );
   request.response.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
   request.response.headers.set(HttpHeaders.connectionHeader, 'keep-alive');
-  if (scope == 'app' || scope == 'flutter') {
-    // Send a state event before the potentially slow `ps` call, so the UI can
-    // immediately distinguish "waiting for app" from a stalled SSE connection.
-    await writeSse(
-      'event: meta\ndata: ${jsonEncode({'pids': const <String>[], 'packageName': packageName, 'rebound': false})}\n\n',
-    );
-    await refreshPids();
-    pidTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-      unawaited(refreshPids());
-    });
-  }
-  final process = await Process.start(adb, [
-    '-s',
-    serial,
-    'logcat',
-    '-T',
-    '200',
-    '-v',
-    'threadtime',
-  ], runInShell: false);
-  unawaited(process.stderr.drain<void>());
   try {
+    if (scope == 'app' || scope == 'flutter') {
+      // Send a state event before the potentially slow `ps` call, so the UI can
+      // immediately distinguish "waiting for app" from a stalled SSE connection.
+      await writeSse(
+        'event: meta\ndata: ${jsonEncode({'pids': const <String>[], 'packageName': packageName, 'rebound': false})}\n\n',
+      );
+      await refreshPids();
+      pidTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+        unawaited(refreshPids());
+      });
+    }
     await for (final line
         in process.stdout
             .transform(const Utf8Decoder(allowMalformed: true))
@@ -193,6 +199,17 @@ Future<void> _streamIosLogs(HttpRequest request, String serial) async {
       'process == ${_predicateQuote(executable)}',
     ],
   ];
+  final Process process;
+  try {
+    process = await Process.start(
+      '/usr/bin/xcrun',
+      arguments,
+      runInShell: false,
+    );
+  } on ProcessException catch (error) {
+    throw StateError(formatProcessError(error, toolName: 'xcrun simctl'));
+  }
+  unawaited(process.stderr.drain<void>());
   request.response.headers.contentType = ContentType(
     'text',
     'event-stream',
@@ -200,21 +217,15 @@ Future<void> _streamIosLogs(HttpRequest request, String serial) async {
   );
   request.response.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
   request.response.headers.set(HttpHeaders.connectionHeader, 'keep-alive');
-  request.response.write(
-    'event: meta\ndata: ${jsonEncode({'pids': const <String>[], 'packageName': bundleId ?? '', 'platform': 'ios', 'rebound': false})}\n\n',
-  );
-  await request.response.flush();
-  final process = await Process.start(
-    '/usr/bin/xcrun',
-    arguments,
-    runInShell: false,
-  );
-  unawaited(process.stderr.drain<void>());
   final iosFlutterPattern = RegExp(
     r'flutter|dart|exception|error',
     caseSensitive: false,
   );
   try {
+    request.response.write(
+      'event: meta\ndata: ${jsonEncode({'pids': const <String>[], 'packageName': bundleId ?? '', 'platform': 'ios', 'rebound': false})}\n\n',
+    );
+    await request.response.flush();
     await for (final line
         in process.stdout
             .transform(const Utf8Decoder(allowMalformed: true))

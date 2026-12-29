@@ -3,18 +3,23 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'process_runner.dart';
+import 'runtime_paths.dart';
 import 'uploads.dart';
 
 Future<ProcessResult> artifactRun(String executable, List<String> args, {Duration timeout = const Duration(seconds: 30), bool binary = false, String? workingDirectory}) =>
     runProcess(executable, args, timeout: timeout, binary: binary, workingDirectory: workingDirectory);
 
 Future<String?> artifactExecutable(String name) async {
-  final found = await artifactRun('which', [name]);
-  if (found.exitCode == 0) return found.stdout.toString().trim();
-  for (final root in ['/opt/homebrew/bin', '/usr/local/bin']) {
-    if (File('$root/$name').existsSync()) return '$root/$name';
-  }
-  return null;
+  final bundled = RuntimePaths.current.findBundledExecutable(name);
+  if (bundled != null) return bundled;
+  try {
+    final found = await artifactRun('which', [name], timeout: const Duration(seconds: 4));
+    if (found.exitCode == 0) {
+      final path = found.stdout.toString().split('\n').first.trim();
+      if (path.isNotEmpty) return path;
+    }
+  } catch (_) {}
+  return findStandardExecutable(name);
 }
 
 int _compareVersionDirs(Directory a, Directory b) {
@@ -50,16 +55,10 @@ Future<String> androidBuildTool(String name) async {
 Future<ProcessResult> runBundletool(List<String> arguments, {Duration timeout = const Duration(minutes: 8)}) async {
   final executable = await artifactExecutable('bundletool');
   if (executable != null) return artifactRun(executable, arguments, timeout: timeout);
-  final root = File(Platform.script.toFilePath()).parent.parent.path;
-  final jar = Platform.environment['BUNDLETOOL_JAR'] ?? '$root/.device-center/tools/bundletool.jar';
-  if (!File(jar).existsSync()) throw StateError('AAB 转换需要 bundletool。可运行 brew install bundletool，或将官方 bundletool-all.jar 放到项目 .device-center/tools/bundletool.jar。');
-  final javaHome = Platform.environment['JAVA_HOME'];
-  String? java;
-  for (final path in [if (javaHome != null && javaHome.isNotEmpty) '$javaHome/bin/java', '/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java']) {
-    if (File(path).existsSync()) { java = path; break; }
-  }
-  java ??= await artifactExecutable('java');
-  if (java == null) throw StateError('未找到 Java，请安装 JDK 或 Android Studio');
+  final jar = RuntimePaths.current.findBundletoolJar();
+  if (jar == null) throw StateError('AAB 转换需要 bundletool。请将官方 bundletool-all.jar 放到工具目录，或设置 BUNDLETOOL_JAR 环境变量。');
+  final java = await findJavaExecutable();
+  if (java == null) throw StateError('未找到可用的 Java 运行环境，请安装 JDK 17+ 或 Android Studio（macOS 自带的 /usr/bin/java 占位程序无法运行）。');
   return artifactRun(java, ['-jar', jar, ...arguments], timeout: timeout);
 }
 
@@ -127,7 +126,11 @@ class AndroidArtifacts {
   Future<List<String>> signatures(String path) async {
     final tool = await androidBuildTool('apksigner');
     final result = await artifactRun(tool, ['verify', '--print-certs', path]);
-    if (result.exitCode != 0) throw StateError('无法验证 APK 签名：${result.stderr}');
+    if (result.exitCode != 0) {
+      final raw = '${result.stderr}\n${result.stdout}'.trim();
+      final javaHint = formatJavaToolError('apksigner', raw);
+      throw StateError(javaHint ?? '无法验证 APK 签名：${result.stderr}');
+    }
     final values = RegExp(r'Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]+)').allMatches(result.stdout.toString()).map((m) => m.group(1)!.toLowerCase()).toList()..sort();
     if (values.isEmpty) throw StateError('未读取到 APK 签名');
     return values;
@@ -180,7 +183,11 @@ class AndroidArtifacts {
         final key = File('${Platform.environment['HOME']}/.android/debug.keystore');
         if (!key.existsSync()) throw StateError('未找到 ~/.android/debug.keystore，请先构建一次 Android 调试应用，生成调试签名后再转换 AAB。');
         final built = await runBundletool(['build-apks', '--bundle=${upload.path}', '--output=${directory.path}/bundle.apks', '--mode=universal', '--ks=${key.path}', '--ks-key-alias=androiddebugkey', '--ks-pass=pass:android', '--key-pass=pass:android']);
-        if (built.exitCode != 0) throw StateError('AAB 转换失败：${built.stderr}\n${built.stdout}');
+        if (built.exitCode != 0) {
+          final raw = '${built.stderr}\n${built.stdout}'.trim();
+          final javaHint = formatJavaToolError('bundletool', raw);
+          throw StateError(javaHint ?? 'AAB 转换失败：$raw');
+        }
         final unzip = await artifactExecutable('unzip');
         if (unzip == null) throw StateError('未找到 unzip，无法提取 AAB 转换结果');
         final extracted = await artifactRun(unzip, ['-j', '${directory.path}/bundle.apks', 'universal.apk', '-d', directory.path], timeout: const Duration(minutes: 2));

@@ -4,10 +4,10 @@ $('#app-debug-panel').insertAdjacentHTML('beforeend', `
     <div class="scrcpy-status-bar"><span id="scrcpy-target">未选择设备</span><span id="scrcpy-status" class="tag" role="status">未启动</span></div>
     <div id="scrcpy-environment" class="scrcpy-note" role="status">正在检测 scrcpy…</div>
     <div id="scrcpy-install-panel" class="scrcpy-note hidden">
-      <p>scrcpy 是电脑端的 Android 投屏工具。点击安装会通过 Homebrew 下载 scrcpy 及所需依赖，可能需要几分钟。</p>
+      <p id="scrcpy-install-desc">scrcpy 是电脑端的 Android 投屏工具。点击安装会自动下载并校验对应架构（Intel / Apple Silicon）的官方独立包，无需安装 Homebrew。</p>
       <button id="scrcpy-install" class="button primary" type="button">安装 scrcpy</button>
       <span id="scrcpy-install-status" role="status" aria-live="polite"></span>
-      <p id="scrcpy-brew-hint" class="hidden">未找到 Homebrew，请先<a href="https://brew.sh" target="_blank" rel="noopener noreferrer">安装 Homebrew</a>，然后点击「刷新状态」。也可在终端执行 <code>brew install scrcpy</code>。</p>
+      <p id="scrcpy-brew-hint" class="hidden">也可手动从 <a href="https://github.com/Genymobile/scrcpy/releases/latest" target="_blank" rel="noopener noreferrer">Genymobile/scrcpy 官方发布页</a> 下载对应架构的 macOS 压缩包，解压后点击「刷新状态」。</p>
       <details id="scrcpy-install-details"><summary>安装日志</summary><pre id="scrcpy-install-logs">尚未开始安装</pre></details>
     </div>
     <form id="scrcpy-form">
@@ -76,7 +76,7 @@ function renderScrcpy() {
   $('#scrcpy-install').disabled = installing || !scrcpyInstallation?.available;
   $('#scrcpy-install').textContent = installing ? '正在安装…' : scrcpyInstallation?.status === 'failed' ? '重试安装' : '安装 scrcpy';
   $('#scrcpy-install-status').textContent = scrcpyInstallation?.error || (installing ? '正在下载并安装，请保持本地服务运行；刷新网页不会重复安装。' : scrcpyInstallation?.status === 'succeeded' ? '安装完成' : '');
-  $('#scrcpy-brew-hint').classList.toggle('hidden', !scrcpyInstallation || scrcpyInstallation.available);
+  $('#scrcpy-brew-hint').classList.toggle('hidden', !scrcpyInstallation || (scrcpyInstallation.available && scrcpyInstallation.status !== 'failed'));
   $('#scrcpy-install-logs').textContent = scrcpyInstallation?.logs?.join('\n') || '尚未开始安装';
   $('#scrcpy-start').disabled = pending || active || !scrcpyHealth?.ready || !device || device.platform === 'ios' || device.state !== 'device';
   $('#scrcpy-stop').disabled = pending || !active || status === 'stopping';

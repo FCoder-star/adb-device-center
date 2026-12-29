@@ -543,9 +543,12 @@ Future<void> _handle(HttpRequest request) async {
       stderr.writeln('$error\n$stackTrace');
     }
     try {
+      final errorMessage = error is ProcessException
+          ? formatProcessError(error, toolName: error.executable)
+          : error.toString();
       _json(
         request,
-        {'error': error.toString()},
+        {'error': errorMessage},
         statusCode: error is UploadException
             ? error.statusCode
             : error is ArgumentError ||
@@ -592,16 +595,20 @@ File? _resolvePublicFile(String requestPath) {
     return null;
   }
   if (!_publicDirectory.existsSync()) return null;
-  final publicRoot = _publicDirectory.resolveSymbolicLinksSync();
-  final candidate = File(
-    '$publicRoot${Platform.pathSeparator}${segments.join(Platform.pathSeparator)}',
-  );
-  if (!FileSystemEntity.isFileSync(candidate.path)) return null;
-  final resolved = candidate.resolveSymbolicLinksSync();
-  if (!resolved.startsWith('$publicRoot${Platform.pathSeparator}')) {
+  try {
+    final publicRoot = _publicDirectory.resolveSymbolicLinksSync();
+    final candidate = File(
+      '$publicRoot${Platform.pathSeparator}${segments.join(Platform.pathSeparator)}',
+    );
+    if (!FileSystemEntity.isFileSync(candidate.path)) return null;
+    final resolved = candidate.resolveSymbolicLinksSync();
+    if (!resolved.startsWith('$publicRoot${Platform.pathSeparator}')) {
+      return null;
+    }
+    return File(resolved);
+  } on FileSystemException {
     return null;
   }
-  return File(resolved);
 }
 
 Future<void> _static(HttpRequest request) async {
