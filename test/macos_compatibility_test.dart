@@ -77,7 +77,9 @@ Future<void> main() async {
     final noJava = await findJavaExecutable(
       environment: {'HOME': temp.path},
       isMacOS: true,
+      directCandidates: const [],
       jvmRoots: const [],
+      optRoots: const [],
       which: (name) async => name == 'java' ? '/usr/bin/java' : null,
       hasMacJavaRuntime: () async => false,
     );
@@ -86,7 +88,9 @@ Future<void> main() async {
     final realMacJava = await findJavaExecutable(
       environment: {'HOME': temp.path},
       isMacOS: true,
+      directCandidates: const [],
       jvmRoots: const [],
+      optRoots: const [],
       which: (name) async => name == 'java' ? '/usr/bin/java' : null,
       hasMacJavaRuntime: () async => true,
     );
@@ -100,7 +104,9 @@ Future<void> main() async {
     final scanned = await findJavaExecutable(
       environment: {'HOME': temp.path},
       isMacOS: true,
+      directCandidates: const [],
       jvmRoots: [jvmRoot.path],
+      optRoots: const [],
       which: (_) async => null,
     );
     check(scanned == jdk21.path, 'scans JavaVirtualMachines and prefers newer JDK');
