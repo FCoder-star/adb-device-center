@@ -120,3 +120,20 @@ test('UI 布局检查器', async t => {
   await p.locator('#app-tab-layout').getByText('1 · 提交', { exact:true }).first().waitFor({timeout:3000});
   assert.equal(await p.locator('#app-tab-layout canvas').count(),1);
 });
+test('截图标注与对比', async t => {
+  const p = await setup(t, {});
+  await p.evaluate(() => {
+    const c = document.createElement('canvas');
+    state.screenshots = ['a','b'].map((id,i) => {
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = i ? 'black' : 'white';
+      ctx.fillRect(0,0,300,150);
+      return {id,url:c.toDataURL(),serial:'demo',time:new Date(),size:300};
+    });
+    renderScreenshotGallery();
+    document.querySelector('[data-edit-shot]').click();
+  });
+  await p.selectOption('.shot-editor select[aria-label=对比截图]','b');
+  await p.locator('.shot-editor input[type=range]').waitFor({timeout:4000});
+  assert.deepEqual(await p.locator('.shot-editor canvas').evaluate(c => [5,250].map(x=>c.getContext('2d').getImageData(x,50,1,1).data[0])),[255,0]);
+});

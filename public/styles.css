@@ -2012,3 +2012,4 @@ body {
 .bench-screen { display:block; max-height:58vh; max-width:100%; margin:auto; touch-action:none; border-radius:10px; box-shadow:0 0 0 1px #ffffff20; }
 .bench-list { max-height:58vh; overflow:auto; overflow-wrap:anywhere; }
 .bench-list button { display:block; width:100%; text-align:left; white-space:normal; margin-bottom:5px; }
+.shot-editor { width:min(1040px,94vw); max-height:94vh; } .shot-editor canvas { cursor:crosshair; max-height:68vh; } .shot-editor input[type=color] { width:44px; padding:3px; }

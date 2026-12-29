@@ -564,3 +564,110 @@ benchTool('layout', 'UI 布局检查器', '保持手机页面静止，点选截�
     select(nodes[0]);
   });
 });
+
+$('#screenshot-grid').addEventListener('click', event => {
+  const id = event.target.closest('[data-edit-shot]')?.dataset.editShot;
+  const shot = state.screenshots.find(s => s.id === id);
+  if (shot) editScreenshot(shot);
+});
+async function editScreenshot(shot) {
+  const editor = document.createElement('dialog');
+  editor.className = 'tool-dialog shot-editor';
+  editor.setAttribute('aria-label','截图标注与对比');
+  editor.innerHTML = `<div class="app-toolbar">
+    <select aria-label="标注方式"><option value="box">矩形</option><option value="pen">画笔</option></select>
+    <input type="color" aria-label="颜色" value="#ff3d40">
+    <select aria-label="对比截图"><option value="">原图 · 不对比</option></select>
+    <input aria-label="分割位置" type="range" min="0" max="100" value="50" hidden>
+    </div><p role="status">拖动画框或绘制，选择另一张同尺寸截图进行左右对比。</p>
+    <canvas class="bench-screen"></canvas>`;
+  document.body.append(editor);
+  editor.onclose = () => editor.remove();
+  const [mode,compare] = editor.querySelectorAll('select');
+  const [color,slider] = editor.querySelectorAll('input');
+  const canvas = editor.querySelector('canvas'), ctx = canvas.getContext('2d');
+  const bar = editor.firstChild, status = editor.querySelector('p');
+  const original = new Image();
+  const shapes = [];
+  let other, current;
+  benchButton(bar,'关闭',()=>editor.close());
+  editor.showModal();
+  original.src = shot.url;
+  try { await original.decode(); } catch (_) { status.textContent = '原图读取失败'; return; }
+  canvas.width = original.naturalWidth;
+  canvas.height = original.naturalHeight;
+  for (const item of state.screenshots) {
+    if (item.id !== shot.id) compare.add(new Option(item.serial + ' · ' + item.time.toLocaleTimeString(),item.id));
+  }
+  function paint() {
+    ctx.drawImage(original,0,0);
+    const width = Math.max(2,canvas.width/250);
+    if (other) {
+      const split = canvas.width * slider.value / 100;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(split,0,canvas.width-split,canvas.height);
+      ctx.clip();
+      ctx.drawImage(other,0,0);
+      ctx.restore();
+      ctx.fillStyle = '#ffbd64';
+      ctx.fillRect(split,0,width/2,canvas.height);
+    }
+    ctx.lineCap = 'round';
+    ctx.lineWidth = width;
+    for (const shape of shapes) {
+      const [x,y] = shape.points[0];
+      const [endX,endY] = shape.points[shape.points.length-1];
+      ctx.strokeStyle = shape.color;
+      if (shape.mode === 'box') ctx.strokeRect(x,y,endX-x,endY-y);
+      else {
+        ctx.beginPath();
+        ctx.moveTo(x,y);
+        for (const point of shape.points) ctx.lineTo(...point);
+        ctx.stroke();
+      }
+    }
+  }
+  compare.onchange = async () => {
+    const item = state.screenshots.find(s => s.id === compare.value);
+    other = null;
+    slider.hidden = true;
+    status.textContent = '';
+    paint();
+    if (!item) return;
+    const image = new Image();
+    image.src = item.url;
+    try {
+      await image.decode();
+      if (compare.value !== item.id) return;
+      if (image.naturalWidth !== canvas.width || image.naturalHeight !== canvas.height) throw new Error('尺寸不同，请选择同尺寸截图');
+      other = image;
+      slider.hidden = false;
+      status.textContent = '左侧为原图，右侧为对比图。拖动滑杆调整分割位置。';
+      paint();
+    } catch (error) { status.textContent = error.message; compare.value = ''; }
+  };
+  slider.oninput = paint;
+  function point(event) {
+    const r = canvas.getBoundingClientRect();
+    return [(event.clientX-r.left)*canvas.width/r.width,(event.clientY-r.top)*canvas.height/r.height];
+  }
+  canvas.onpointerdown = event => {
+    canvas.setPointerCapture(event.pointerId);
+    current = {mode:mode.value,color:color.value,points:[point(event)]};
+    shapes.push(current);
+  };
+  canvas.onpointermove = event => {
+    if (!current) return;
+    current.points.push(point(event));
+    paint();
+  };
+  canvas.onpointerup = event => { canvas.onpointermove(event); current = null; };
+  canvas.onpointercancel = () => { current = null; };
+  benchButton(bar,'撤销',()=>{ shapes.pop(); paint(); });
+  benchButton(bar,'导出 PNG',()=>canvas.toBlob(async blob => {
+    try { if (!blob) throw new Error('生成失败'); await saveBlobDownload(blob,'device-annotated.png'); }
+    catch (error) { status.textContent = error.message; }
+  }));
+  paint();
+}
