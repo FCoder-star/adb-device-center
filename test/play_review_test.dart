@@ -12,6 +12,15 @@ void check(bool value, String label) {
 }
 
 Future<void> main(List<String> args) async {
+  final sizes = packageSizes([
+    PackageEntry('base/res/icon.png', 8, 30, 50, 0),
+    PackageEntry('classes.dex', 8, 70, 120, 0),
+  ], 130);
+  check(
+    ((sizes['packed'] as Map)['groups'] as Map)['封装开销'] == 30 &&
+        (sizes['size'] as Map)['total'] == 170,
+    'size totals and container overhead',
+  );
   final inventory = SdkInventory()
     ..inspectClass('Lcom/facebook/FacebookSdk;')
     ..inspectClass('Lcom/adjust/sdk/Adjust;')

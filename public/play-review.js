@@ -123,4 +123,44 @@ function renderPackageChecks(results, data) {
     section('第三方 SDK',data.sdks.length ? data.sdks.length + ' 个组件' : '未找到已知特征',
       data.sdks.map(s => [s.name,s.version || '版本未知',s.source]));
   }
+  if (data.sizes) {
+    const bytes = n => n >= 1048576 ? (n/1048576).toFixed(2)+' MiB' : n >= 1024 ? (n/1024).toFixed(1)+' KiB' : n+' B';
+    const details = section('包体积分析',bytes(data.sizes.file),[]);
+    const select = document.createElement('select');
+    select.setAttribute('aria-label','体积统计方式');
+    select.add(new Option('包内占用','packed'));
+    select.add(new Option('解压后大小','size'));
+    const chart = document.createElement('div');
+    details.append(select,chart);
+    select.onchange = () => {
+      const {groups,largest,total} = data.sizes[select.value];
+      chart.replaceChildren();
+      const colors = ['#ffc071','#8ed0ff','#8eddb4','#bfabff','#ff9797','#9da6ae'];
+      const bar = document.createElement('div');
+      bar.style.cssText = 'display:flex;height:16px;border-radius:8px;overflow:hidden;margin:16px 0';
+      chart.append(bar);
+      Object.entries(groups).forEach(([name,n],i) => {
+        const pct = 100*n/(total || 1);
+        const color = colors[i%colors.length];
+        const segment = document.createElement('div');
+        segment.style.background = color;
+        segment.style.width = pct+'%';
+        bar.append(segment);
+        const line = document.createElement('p');
+        line.textContent = '●  '+name+'　'+bytes(n)+'　'+pct.toFixed(1)+'%';
+        line.style.color = color;
+        segment.title = line.textContent;
+        chart.append(line);
+      });
+      const list = document.createElement('ol');
+      for (const file of largest) {
+        const li = document.createElement('li');
+        li.textContent = bytes(file.bytes)+'　'+file.name;
+        li.style.overflowWrap = 'anywhere';
+        list.append(li);
+      }
+      chart.append('最大文件 Top 10 · 总大小 '+bytes(total),list);
+    };
+    select.onchange();
+  }
 }

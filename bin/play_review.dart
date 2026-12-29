@@ -304,6 +304,8 @@ Future<Map<String, Object?>> reviewPackage(File file, bool aab) async {
     }
   }
   result['sdks'] = inventory.report;
+  if (entries != null)
+    result['sizes'] = packageSizes(entries, await file.length());
   return result;
 }
 
@@ -437,4 +439,37 @@ class SdkInventory {
         'source': e.value.join(' · '),
       },
   ];
+}
+
+Map<String, Object> packageSizes(List<PackageEntry> entries, int fileSize) {
+  String category(String name) {
+    final path = name.toLowerCase();
+    if (RegExp(r'\.(webp|jpe?g|png|gif|bmp|avif|heic|svg)$').hasMatch(path))
+      return '图片';
+    if (path.endsWith('.so')) return '原生库 SO';
+    if (path.endsWith('.dex')) return 'DEX';
+    if (RegExp(r'(^|/)(res/|assets/|resources\.(arsc|pb)$)').hasMatch(path))
+      return '其他资源';
+    return '其他文件';
+  }
+
+  Map<String, Object> group(bool packed) {
+    final groups = {'图片': 0, '原生库 SO': 0, 'DEX': 0, '其他资源': 0, '其他文件': 0};
+    int bytes(PackageEntry e) => packed ? e.packed : e.size;
+    final ordered = entries.toList()
+      ..sort((a, b) => bytes(b).compareTo(bytes(a)));
+    for (final e in entries)
+      groups.update(category(e.name), (count) => count + bytes(e));
+    final sum = groups.values.fold<int>(0, (a, b) => a + b);
+    if (packed && fileSize >= sum) groups['封装开销'] = fileSize - sum;
+    return {
+      'groups': groups,
+      'total': packed && fileSize >= sum ? fileSize : sum,
+      'largest': [
+        for (final e in ordered.take(10)) {'name': e.name, 'bytes': bytes(e)},
+      ],
+    };
+  }
+
+  return {'file': fileSize, 'packed': group(true), 'size': group(false)};
 }
