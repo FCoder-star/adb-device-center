@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Device Center</title>
-    <link rel="stylesheet" href="/styles.css?v=studio-1" />
+    <link rel="stylesheet" href="/styles.css?v=code-1" />
   </head>
   <body>
     <main class="app-shell">
@@ -37,13 +37,58 @@
         <div class="welcome" id="welcome">
           <div class="console-hero">
             <div class="console-art" aria-hidden="true">
-              <div class="handset">
-                <div class="titanium-edge"></div>
-                <div class="phone-face">
-                  <div class="phone-wallpaper"></div>
-                  <div class="phone-glass"></div>
-                </div>
-              </div>
+              <svg class="code-phone" viewBox="0 0 200 380" fill="none">
+                <defs>
+                  <linearGradient id="case-rim" x2=".4" y2="1">
+                    <stop stop-color="#ffdfa6"/><stop offset=".12" stop-color="#725739"/>
+                    <stop offset=".3" stop-color="#211e1b"/><stop offset=".72" stop-color="#67513e"/>
+                    <stop offset=".91" stop-color="#ad8456"/><stop offset="1" stop-color="#36291e"/>
+                  </linearGradient>
+                  <linearGradient id="case-body" x2=".8" y2="1">
+                    <stop stop-color="#47423d"/><stop offset=".42" stop-color="#171719"/><stop offset="1" stop-color="#302a26"/>
+                  </linearGradient>
+                  <linearGradient id="code-tail" x2="0" y2="1">
+                    <stop stop-color="#ff9300" stop-opacity="0"/><stop offset=".68" stop-color="#ff9a22" stop-opacity=".65"/>
+                    <stop offset=".93" stop-color="#ffc457"/><stop offset="1" stop-color="#fffada"/>
+                  </linearGradient>
+                  <linearGradient id="screen-shade" x2="0" y2="1">
+                    <stop stop-color="#060607"/><stop offset=".17" stop-color="#060607" stop-opacity="0"/>
+                    <stop offset=".84" stop-color="#060607" stop-opacity="0"/><stop offset="1" stop-color="#060607"/>
+                  </linearGradient>
+                  <clipPath id="code-window"><rect x="18" y="18" width="164" height="344" rx="25"/></clipPath>
+                </defs>
+                <g fill="#252222" stroke="#997145">
+                  <rect x="3" y="81" width="7" height="20" rx="3" fill="#fc9a33"/>
+                  <rect x="3" y="116" width="7" height="33" rx="3"/>
+                  <rect x="3" y="156" width="7" height="33" rx="3"/>
+                  <rect x="190" y="132" width="7" height="52" rx="3"/>
+                </g>
+                <rect x="6" y="6" width="188" height="368" rx="37" fill="url(#case-body)" stroke="url(#case-rim)" stroke-width="2"/>
+                <rect x="11" y="11" width="178" height="358" rx="32" fill="#030303" stroke="#645343"/>
+                <g clip-path="url(#code-window)">
+                  <rect width="200" height="380" fill="#100b06"/>
+                  <g class="code-streams" fill="url(#code-tail)">
+                    <text style="--column: 20px; --start: -82px; animation-delay: -1.24s, -0.2s"><tspan x="0 0 0 0 0 0 0 0 0 0 0 0 0" y="0 14 28 42 56 70 84 98 112 126 140 154 168">0F7A3C01E4B79</tspan></text>
+                    <text style="--column: 32px; --start: 102px; animation-delay: -1.59s, -0.32s"><tspan x="0 0 0 0 0 0 0 0 0 0 0 0 0" y="0 14 28 42 56 70 84 98 112 126 140 154 168">A9E0F7D23108C</tspan></text>
+                    <text style="--column: 44px; --start: 2px; animation-delay: -2.13s, -0.44s"><tspan x="0 0 0 0 0 0 0 0 0 0 0 0 0" y="0 14 28 42 56 70 84 98 112 126 140 154 168">7B21C6E84A093</tspan></text>
+                    <text style="--column: 56px; --start: 202px; animation-delay: -2.12s, -0.56s"><tspan x="0 0 0 0 0 0 0 0 0 0 0 0 0" y="0 14 28 42 56 70 84 98 112 126 140 154 168">1010F9AB4C2D8</tspan></text>
+                    <text style="--column: 68px; --start: 58px; animation-delay: -0.91s, -0.68s"><tspan x="0 0 0 0 0 0 0 0 0 0 0 0 0" y="0 14 28 42 56 70 84 98 112 126 140 154 168">5E08D2AF103C7</tspan></text>
+                    <text style="--column: 80px; --start: -46px; animation-delay: -0.81s, -0.8s"><tspan x="0 0 0 0 0 0 0 0 0 0 0 0 0" y="0 14 28 42 56 70 84 98 112 126 140 154 168">BF75C038EA294</tspan></text>
+                    <text style="--column: 92px; --start: 149px; animation-delay: -3.67s, -0.92s"><tspan x="0 0 0 0 0 0 0 0 0 0 0 0 0" y="0 14 28 42 56 70 84 98 112 126 140 154 168">E0A6D1374C98B</tspan></text>
+                    <text style="--column: 104px; --start: 4px; animation-delay: -1.07s, -1.04s"><tspan x="0 0 0 0 0 0 0 0 0 0 0 0 0" y="0 14 28 42 56 70 84 98 112 126 140 154 168">9CFA1087D50E6</tspan></text>
+                    <text style="--column: 116px; --start: 192px; animation-delay: -4.13s, -1.16s"><tspan x="0 0 0 0 0 0 0 0 0 0 0 0 0" y="0 14 28 42 56 70 84 98 112 126 140 154 168">84B7DE09C130F</tspan></text>
+                    <text style="--column: 128px; --start: 82px; animation-delay: -0.99s, -1.28s"><tspan x="0 0 0 0 0 0 0 0 0 0 0 0 0" y="0 14 28 42 56 70 84 98 112 126 140 154 168">D0F3A6892C4B1</tspan></text>
+                    <text style="--column: 140px; --start: -98px; animation-delay: -1.07s, -1.4s"><tspan x="0 0 0 0 0 0 0 0 0 0 0 0 0" y="0 14 28 42 56 70 84 98 112 126 140 154 168">7E20FA961D385</tspan></text>
+                    <text style="--column: 152px; --start: 142px; animation-delay: -1.80s, -1.52s"><tspan x="0 0 0 0 0 0 0 0 0 0 0 0 0" y="0 14 28 42 56 70 84 98 112 126 140 154 168">1B04E5F873D2A</tspan></text>
+                    <text style="--column: 164px; --start: 29px; animation-delay: -2.41s, -1.64s"><tspan x="0 0 0 0 0 0 0 0 0 0 0 0 0" y="0 14 28 42 56 70 84 98 112 126 140 154 168">2F8AB701DE3C9</tspan></text>
+                  </g>
+                  <rect width="200" height="380" fill="url(#screen-shade)"/>
+                  <path d="M18 18H182L18 154Z" fill="#fff" opacity=".035"/>
+                </g>
+                <rect x="76" y="25" width="48" height="13" rx="7" fill="#000"/>
+                <circle cx="116" cy="31.5" r="3" fill="#15151e"/><circle cx="117" cy="31" r="1" fill="#444963"/>
+                <path d="M73 352h54" stroke="#fff6e6" stroke-width="3" stroke-linecap="round"/>
+              </svg>
             </div>
             <div class="eyebrow">DEVICE CENTER</div>
             <h1>连接你的设备</h1>
