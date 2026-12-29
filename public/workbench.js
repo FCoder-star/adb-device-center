@@ -508,3 +508,59 @@ benchTool('automation', '自动化测试', '在下方设备截图上操作即执
   redraw();
   perform([]);
 });
+
+benchTool('layout', 'UI 布局检查器', '保持手机页面静止，点选截图或搜索控件。仅展示 Android 无障碍树可见的节点。', (body, send, status) => {
+  const serial = state.selectedSerial;
+  send('layout', {}, async ({xml}) => {
+    const tree = new DOMParser().parseFromString(xml,'application/xml');
+    const image = await benchScreenshot(serial);
+    if (!body.isConnected) return;
+    const nodes = [...tree.querySelectorAll('node')].map(node => {
+      const attr = name => node.getAttribute(name) || '';
+      const hidden = attr('password') === 'true';
+      const bounds = (attr('bounds').match(/-?\d+/g) || []).map(Number);
+      const [x,y,r,b] = bounds;
+      return {x,y,r,b,fields:{
+        '类型':attr('class'),'资源 ID':attr('resource-id'),'文本':hidden?'••••':attr('text'),
+        '描述':hidden?'••••':attr('content-desc'),'位置':attr('bounds'),'尺寸':(r-x)+' × '+(b-y),
+        '可点击':attr('clickable'),'已启用':attr('enabled'),'包名':attr('package'),
+      }};
+    }).filter(n => n.r>n.x && n.b>n.y);
+    if (!nodes.length) throw new Error('当前窗口没有可检查的控件');
+    body.innerHTML = '<input type="search" placeholder="查找文字、ID 或控件类型"><div class="bench-split"><div><canvas class="bench-screen"></canvas></div><div class="bench-list"></div></div><div class="bench-body"></div>';
+    const canvas = body.querySelector('canvas'), list = body.querySelector('.bench-list'), detail = body.lastChild;
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    function select(node) {
+      ctx.drawImage(image,0,0);
+      ctx.fillStyle = '#ffbe6544';
+      ctx.strokeStyle = '#ffad35';
+      ctx.lineWidth = Math.max(2,canvas.width/220);
+      ctx.fillRect(node.x,node.y,node.r-node.x,node.b-node.y);
+      ctx.strokeRect(node.x,node.y,node.r-node.x,node.b-node.y);
+      detail.replaceChildren();
+      benchFields(detail,node.fields);
+      for (const button of list.children) button.classList.toggle('primary',button.value === String(nodes.indexOf(node)));
+      list.querySelector('.primary')?.scrollIntoView({block:'nearest'});
+    }
+    canvas.onclick = e => {
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX-rect.left)*canvas.width/rect.width, y = (e.clientY-rect.top)*canvas.height/rect.height;
+      const hit = nodes.slice().reverse().find(n => x>=n.x && x<n.r && y>=n.y && y<n.b);
+      if (hit) select(hit);
+    };
+    const input = body.firstChild;
+    input.oninput = () => {
+      list.replaceChildren();
+      nodes.forEach((n,i) => {
+        const f = n.fields;
+        if (!Object.values(f).join(' ').toLowerCase().includes(input.value.trim().toLowerCase())) return;
+        benchButton(list, (i+1)+' · '+(f['文本'] || f['描述'] || f['资源 ID'] || f['类型']),()=>select(n)).value = i;
+      });
+      status.textContent = list.childElementCount + ' / ' + nodes.length + ' 个控件';
+    };
+    input.oninput();
+    select(nodes[0]);
+  });
+});

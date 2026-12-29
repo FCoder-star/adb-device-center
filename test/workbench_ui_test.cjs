@@ -2,10 +2,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { browserFixture } = require('./browser_fixture.cjs');
 const phone = { serial: 'demo', platform: 'android', state: 'device', model: 'Pixel' };
+let sharedBrowser;
+test.after(async () => sharedBrowser?.close());
 async function setup(t, data) {
   data['/api/catalog'] = { commands: [] };
-  const { browser, page, url } = await browserFixture();
-  t.after(() => browser.close());
+  const { browser, page, url } = await browserFixture(sharedBrowser);
+  sharedBrowser = browser;
+  t.after(() => page.context().close());
   await page.route('**/api/**', r => r.fulfill({ json: data[new URL(r.request().url()).pathname] ?? [] }));
   page.on('pageerror', e => console.error(e.message));
   await page.route('**/screenshot', r => r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')}));
@@ -110,4 +113,10 @@ test('自动化测试', async t => {
   await p.getByText('主页键',{exact:true}).click();
   await p.locator('#app-tab-automation li').waitFor({timeout:3000});
   assert.equal(await p.locator('#app-tab-automation li').innerText(),'主页');
+});
+test('UI 布局检查器', async t => {
+  const p = await setup(t, {'/api/devices':[phone], '/api/workbench':{xml:'<hierarchy><node text="提交" bounds="[0,0][1,1]" class="Button"/></hierarchy>'}});
+  await p.evaluate(() => { showAppDebug(); selectAppTab('layout'); });
+  await p.locator('#app-tab-layout').getByText('1 · 提交', { exact:true }).first().waitFor({timeout:3000});
+  assert.equal(await p.locator('#app-tab-layout canvas').count(),1);
 });

@@ -2,8 +2,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require(process.env.DEVICE_CENTER_PLAYWRIGHT || 'playwright');
 
-async function browserFixture() {
-  const browser = await chromium.launch({ headless: true, ...(process.env.DEVICE_CENTER_CHROMIUM ? { executablePath: process.env.DEVICE_CENTER_CHROMIUM } : {}) });
+async function browserFixture(existingBrowser) {
+  const browser = existingBrowser || await chromium.launch({ headless: true, ...(process.env.DEVICE_CENTER_CHROMIUM ? { executablePath: process.env.DEVICE_CENTER_CHROMIUM } : {}) });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
     await page.route('http://device-center.test/**', async (route) => {

@@ -280,6 +280,17 @@ Future<Object> _workbench(Map<String, dynamic> body) async {
       };
       await run(['shell', 'input', ...args]);
       return {'ok': true};
+    case 'layout':
+      final xml = await run([
+        'shell',
+        r'''f=$(mktemp /data/local/tmp/device-center.XXXXXX) || exit 1
+trap 'rm -f "$f"' EXIT
+uiautomator dump "$f" >/dev/null && cat "$f"''',
+      ]);
+      final start = xml.indexOf('<hierarchy');
+      final end = xml.lastIndexOf('</hierarchy>');
+      if (start < 0 || end < start) throw StateError('无法读取布局，请解锁并等待页面稳定');
+      return {'xml': xml.substring(start, end + 12)};
     // commands
     default:
       throw ArgumentError('未知操作');
