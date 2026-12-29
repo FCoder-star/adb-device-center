@@ -23,10 +23,30 @@ class _ScreenRecording {
   String? error;
   Future<void>? finalization;
   Future<String>? stderrOutput;
+  Timer? stopTimer;
 }
 
+Future<void> _closeRecordings() async {
+  for (final recording in _recordings.values) {
+    recording.stopTimer?.cancel();
+    recording.process.kill(ProcessSignal.sigkill);
+  }
+  final localPaths = <String>{
+    ..._recordings.values.map((r) => r.localPath),
+    ..._recordingFiles.values.map((r) => r.localPath),
+  };
+  for (final path in localPaths) {
+    try {
+      final file = File(path);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+  }
+  _recordings.clear();
+  _recordingFiles.clear();
+}
 
 Future<Map<String, Object?>> _recordingStatus(String serial) async {
+  _validateSerial(serial);
   final recording = _recordings[serial];
   if (recording == null) return {'state': 'idle'};
   final elapsedMs = (recording.stoppedAt ?? DateTime.now())
@@ -96,10 +116,12 @@ Future<Map<String, Object?>> _startRecording(
       seconds,
       DateTime.now(),
     );
-    recording.stderrOutput = process.stderr.transform(utf8.decoder).join();
+    recording.stderrOutput = process.stderr
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join();
     unawaited(process.stdout.drain<void>());
     _recordings[serial] = recording;
-    Timer(Duration(seconds: seconds), () {
+    recording.stopTimer = Timer(Duration(seconds: seconds), () {
       if (!recording.ready && recording.error == null) {
         unawaited(
           _stopIosRecordingProcess(recording).catchError((Object error) {
@@ -140,6 +162,10 @@ Future<Map<String, Object?>> _startRecording(
     seconds,
     DateTime.now(),
   );
+  recording.stderrOutput = process.stderr
+      .transform(const Utf8Decoder(allowMalformed: true))
+      .join();
+  unawaited(process.stdout.drain<void>());
   _recordings[serial] = recording;
   unawaited(_ensureRecordingFinalized(serial, recording));
   return {
@@ -178,6 +204,7 @@ Future<void> _finalizeRecording(
   _ScreenRecording recording,
 ) async {
   await recording.process.exitCode;
+  recording.stopTimer?.cancel();
   recording.stoppedAt ??= DateTime.now();
   recording.finalizing = true;
   if (_isIosSimulator(serial)) {
@@ -202,10 +229,15 @@ Future<void> _finalizeRecording(
   if (pull.exitCode == 0 && File(recording.localPath).existsSync()) {
     recording.ready = true;
     _recordingFiles['$serial:${recording.id}'] = recording;
-  } else
-    recording.error = (pull.stderr as String).isNotEmpty
-        ? pull.stderr as String
+  } else {
+    final pullErr = (pull.stderr as String).trim();
+    final procErr = (await recording.stderrOutput ?? '').trim();
+    recording.error = pullErr.isNotEmpty
+        ? pullErr
+        : procErr.isNotEmpty
+        ? procErr
         : '录制文件导出失败';
+  }
   recording.finalizing = false;
 }
 
@@ -219,11 +251,15 @@ Future<Map<String, Object?>> _stopRecording(String serial) async {
   final recording = _recordings[serial];
   if (recording == null || recording.ready) return _recordingStatus(serial);
   if (recording.error != null) return _recordingStatus(serial);
+  recording.stopTimer?.cancel();
   if (_isIosSimulator(serial)) {
     await _stopIosRecordingProcess(recording);
     await recording.process.exitCode.timeout(
       const Duration(seconds: 15),
-      onTimeout: () => -1,
+      onTimeout: () {
+        recording.process.kill(ProcessSignal.sigkill);
+        return -1;
+      },
     );
     await _ensureRecordingFinalized(serial, recording);
     return _recordingStatus(serial);
@@ -248,7 +284,10 @@ Future<Map<String, Object?>> _stopRecording(String serial) async {
   }
   await recording.process.exitCode.timeout(
     const Duration(seconds: 5),
-    onTimeout: () => -1,
+    onTimeout: () {
+      recording.process.kill(ProcessSignal.sigkill);
+      return -1;
+    },
   );
   await _ensureRecordingFinalized(serial, recording);
   return _recordingStatus(serial);
@@ -276,6 +315,7 @@ Future<void> _recordingDownload(
   String serial, {
   String? recordingId,
 }) async {
+  _validateSerial(serial);
   final recording = recordingId == null
       ? _recordings[serial]
       : _recordingFiles['$serial:$recordingId'];
@@ -287,7 +327,11 @@ Future<void> _recordingDownload(
   request.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
   if (range != null) {
     final match = RegExp(r'^bytes=(\d*)-(\d*)$').firstMatch(range);
-    if (match == null) {
+    final startRaw = match?.group(1) ?? '';
+    final endRaw = match?.group(2) ?? '';
+    if (match == null ||
+        length == 0 ||
+        (startRaw.isEmpty && endRaw.isEmpty)) {
       request.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
       request.response.headers.set(
         HttpHeaders.contentRangeHeader,
@@ -296,10 +340,25 @@ Future<void> _recordingDownload(
       await request.response.close();
       return;
     }
-    final start = match.group(1)!.isEmpty ? 0 : int.parse(match.group(1)!);
-    final requestedEnd = match.group(2)!.isEmpty
-        ? length - 1
-        : int.parse(match.group(2)!);
+    int start;
+    int requestedEnd;
+    if (startRaw.isEmpty) {
+      final suffix = int.parse(endRaw);
+      if (suffix <= 0) {
+        request.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+        request.response.headers.set(
+          HttpHeaders.contentRangeHeader,
+          'bytes */$length',
+        );
+        await request.response.close();
+        return;
+      }
+      start = (length - suffix).clamp(0, length - 1);
+      requestedEnd = length - 1;
+    } else {
+      start = int.parse(startRaw);
+      requestedEnd = endRaw.isEmpty ? length - 1 : int.parse(endRaw);
+    }
     if (start >= length || start > requestedEnd) {
       request.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
       request.response.headers.set(
@@ -334,6 +393,7 @@ Future<Map<String, Object>> _deleteRecording(
   final key = '$serial:$recordingId';
   final recording = _recordingFiles[key];
   if (recording == null) return {'deleted': false, 'recordingId': recordingId};
+  recording.stopTimer?.cancel();
   await _deleteRecordingFiles(serial, recording);
   _recordingFiles.remove(key);
   if (identical(_recordings[serial], recording)) _recordings.remove(serial);
@@ -346,6 +406,7 @@ Future<Map<String, Object>> _clearRecordings(String serial) async {
       .where((entry) => entry.key.startsWith('$serial:'))
       .toList();
   for (final entry in entries) {
+    entry.value.stopTimer?.cancel();
     await _deleteRecordingFiles(serial, entry.value);
     _recordingFiles.remove(entry.key);
     if (identical(_recordings[serial], entry.value)) _recordings.remove(serial);
@@ -367,7 +428,7 @@ Future<void> _deleteRecordingFiles(
       'shell',
       'rm',
       '-f',
-      recording.remotePath,
+      _shellQuote(recording.remotePath),
     ]);
   } catch (_) {
     // The local history should still be removable while a device is offline.
@@ -411,31 +472,15 @@ Future<void> _screenshot(HttpRequest request, String serial) async {
   }
   _validateSerial(serial);
   final adb = await _requireAdb();
-  final process = await Process.start(adb, [
-    '-s',
-    serial,
-    'exec-out',
-    'screencap',
-    '-p',
-  ], runInShell: false);
-  final imageFuture = process.stdout.fold<BytesBuilder>(BytesBuilder(), (
-    buffer,
-    chunk,
-  ) {
-    buffer.add(chunk);
-    return buffer;
-  });
-  final errorFuture = utf8.decoder.bind(process.stderr).join();
-  final exitCode = await process.exitCode.timeout(
-    const Duration(seconds: 10),
-    onTimeout: () {
-      process.kill();
-      return 124;
-    },
+  final result = await runProcess(
+    adb,
+    ['-s', serial, 'exec-out', 'screencap', '-p'],
+    timeout: const Duration(seconds: 10),
+    binary: true,
   );
-  final image = _pngPayload((await imageFuture).toBytes());
-  final error = await errorFuture;
-  if (exitCode != 0 || image.isEmpty) {
+  final image = _pngPayload(result.stdout as List<int>);
+  final error = (result.stderr as String).trim();
+  if (result.exitCode != 0 || image.isEmpty) {
     throw StateError(error.isNotEmpty ? error : '截图失败，模拟器可能已离线');
   }
   request.response.headers.contentType = ContentType('image', 'png');

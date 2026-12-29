@@ -27,10 +27,22 @@ class WirelessAdb {
     final process = await Process.start(await findAdb(), args, runInShell: false);
     final out = process.stdout.transform(const Utf8Decoder(allowMalformed: true)).join();
     final err = process.stderr.transform(const Utf8Decoder(allowMalformed: true)).join();
-    if (input != null) process.stdin.writeln(input);
-    await process.stdin.close();
-    final code = await process.exitCode.timeout(const Duration(seconds: 25), onTimeout: () { process.kill(ProcessSignal.sigkill); return 124; });
-    var output = '${await out}\n${await err}'.trim();
+    try {
+      if (input != null) process.stdin.writeln(input);
+      await process.stdin.close();
+    } catch (_) {
+      // Child exited before consuming stdin; exit code and output report failure.
+    }
+    var timedOut = false;
+    final code = await process.exitCode.timeout(const Duration(seconds: 25), onTimeout: () {
+      timedOut = true;
+      process.kill(ProcessSignal.sigkill);
+      return 124;
+    });
+    final drainTimeout = timedOut ? const Duration(milliseconds: 250) : const Duration(seconds: 5);
+    final stdoutText = await out.timeout(drainTimeout, onTimeout: () => '');
+    final stderrText = await err.timeout(drainTimeout, onTimeout: () => '');
+    var output = '$stdoutText\n$stderrText'.trim();
     if (input != null) output = output.replaceAll(input, '******');
     return (code: code, output: output);
   }

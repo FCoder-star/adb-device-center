@@ -6,9 +6,9 @@ function hardwareSummary(id, result) {
   if (id === 'cpu') { const processors = (output.match(/^processor\s*:/gm) || []).length; const model = cpuValue(output, 'model name') || cpuValue(output, 'Hardware') || cpuValue(output, 'Processor') || '未提供型号'; const features = cpuValue(output, 'Features') || cpuValue(output, 'flags') || ''; return [`型号：${model}`, `逻辑核心：${processors || '未提供'}`, features ? `特性：${features.split(/\s+/).slice(0, 5).join(' ')}` : '特性：未提供'].join('\n'); }
   if (id === 'memory') { const total = memoryKb(output, 'MemTotal'); const available = memoryKb(output, 'MemAvailable'); const cached = memoryKb(output, 'Cached'); const swap = memoryKb(output, 'SwapTotal'); return [`总内存：${formatKb(total)}`, `可用内存：${formatKb(available)}`, `文件缓存：${formatKb(cached)}`, `Swap：${formatKb(swap)}`].join('\n'); }
   if (id === 'display') { const size = /Physical size:\s*([^\n]+)/.exec(output)?.[1] || /Override size:\s*([^\n]+)/.exec(output)?.[1] || /mStableDisplaySize=Point\((\d+),\s*(\d+)\)/.exec(output)?.slice(1).join(' x ') || /real\s+(\d+)\s+x\s+(\d+)/.exec(output)?.slice(1).join(' x ') || '未提供'; const density = /Physical density:\s*([^\n]+)/.exec(output)?.[1] || /Override density:\s*([^\n]+)/.exec(output)?.[1] || /density\s+(\d+)\s*\(/.exec(output)?.[1] || '未提供'; const refresh = /mActiveSfDisplayMode=.*?refreshRate=([\d.]+)/s.exec(output)?.[1] || /fps=([\d.]+)/.exec(output)?.[1] || '未提供'; const hdr = /mSupportedHdrTypes=\[\]/.test(output) ? 'HDR：不支持' : /mSupportedHdrTypes=\[[^\]]+\]/.test(output) ? 'HDR：支持' : 'HDR：未提供'; const gamut = /supportedColorModes\s*\[0\]/.test(output) ? '广色域：未提供' : /wide.?color.?gamut|wideColorGamut/i.test(output) ? '广色域：支持线索' : '广色域：未提供'; const modes = [...output.matchAll(/fps=([\d.]+)/g)].map((item) => item[1]).filter((value, index, list) => list.indexOf(value) === index).slice(0, 3); return [`分辨率：${size}`, `密度：${density}`, `当前刷新率：${refresh === '未提供' ? refresh : `${refresh} Hz`}${modes.length ? ` · 支持 ${modes.join('/')} Hz` : ''}`, `${hdr} · ${gamut}`].join('\n'); }
-  if (id === 'battery') { const level = batteryValue(output, 'level'); const status = batteryStatus(batteryValue(output, 'status')); const temp = batteryValue(output, 'temperature'); const voltage = batteryValue(output, 'voltage'); const health = batteryHealth(batteryValue(output, 'health')); return [`电量：${level == null ? '未提供' : `${level}%`} · ${status}`, `健康：${health}`, `温度：${temp ? `${(Number(temp) / 10).toFixed(1)}°C` : '未提供'}`, `电压：${voltage ? `${(Number(voltage) / 1000).toFixed(2)} V` : '未提供'}`].join('\n'); }
+  if (id === 'battery') { const level = batteryValue(output, 'level'); const status = batteryStatus(batteryValue(output, 'status')); const temp = batteryValue(output, 'temperature'); const voltage = batteryValue(output, 'voltage'); const health = batteryHealth(batteryValue(output, 'health')); return [`电量：${level == null ? '未提供' : `${level}%`} · ${status}`, `健康：${health}`, `温度：${temp && !Number.isNaN(Number(temp)) ? `${(Number(temp) / 10).toFixed(1)}°C` : '未提供'}`, `电压：${voltage && !Number.isNaN(Number(voltage)) ? `${(Number(voltage) / 1000).toFixed(2)} V` : '未提供'}`].join('\n'); }
   if (id === 'thermal') { const sensors = thermalSensors(output); const hottest = sensors.sort((a, b) => b.value - a.value)[0]; return hottest ? [`最高温：${hottest.name} ${hottest.value.toFixed(1)}°C`, `热状态：${thermalStatus(hottest.status)}`, `可读传感器：${sensors.length} 个`].join('\n') : '未提供可读取的温度传感器'; }
-  if (id === 'kernel') { const lines = output.trim().split('\n'); const uptime = Number((lines[2] || '').split(/\s+/)[0]); const load = (lines[3] || '').split(/\s+/).slice(0, 3).join(' / '); return [`内核：${lines[0] || '未提供'}`, `页大小：${lines[1] ? `${lines[1]} B` : '未提供'}`, `运行时间：${Number.isFinite(uptime) ? `${Math.floor(uptime / 86400)} 天 ${Math.floor(uptime % 86400 / 3600)} 小时` : '未提供'}`, `负载：${load || '未提供'} · Governor：${lines[4] || '未提供'}`].join('\n'); }
+  if (id === 'kernel') { const lines = output.trim().split('\n'); const uptimeToken = (lines[2] || '').trim().split(/\s+/)[0]; const uptime = uptimeToken ? Number(uptimeToken) : Number.NaN; const load = (lines[3] || '').trim().split(/\s+/).filter(Boolean).slice(0, 3).join(' / '); return [`内核：${lines[0] || '未提供'}`, `页大小：${lines[1] ? `${lines[1]} B` : '未提供'}`, `运行时间：${Number.isFinite(uptime) ? `${Math.floor(uptime / 86400)} 天 ${Math.floor(uptime % 86400 / 3600)} 小时` : '未提供'}`, `负载：${load || '未提供'} · Governor：${lines[4] || '未提供'}`].join('\n'); }
   if (id === 'identity') { const prop = (key) => new RegExp(`^\\[${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\]: \\[(.*)\\]$`, 'm').exec(output)?.[1] || '未提供'; return [`${prop('ro.product.manufacturer')} · ${prop('ro.product.model')}`, `代号：${prop('ro.product.device')} · 产品：${prop('ro.product.name')}`, `Android ${prop('ro.build.version.release')} · API ${prop('ro.build.version.sdk')}`, `安全补丁：${prop('ro.build.version.security_patch')}\n基带：${prop('gsm.version.baseband')}`].join('\n'); }
   if (id === 'storage') { const capacity = output.split('---FILESYSTEM---')[0]; const data = capacity.split('\n').find((line) => /\s\/data(?:\s|$)/.test(line)); const sdcard = capacity.split('\n').find((line) => /\s\/(?:storage\/emulated|sdcard)(?:\s|$)/.test(line)); const crypto = output.split('---CRYPTO---')[1]?.trim().split('\n').filter(Boolean) || []; return [`/data：${data || '未提供或不可见'}`, `/sdcard：${sdcard || '未提供或不可见'}`, `加密状态：${crypto[0] || '未提供'}${crypto[1] ? ` · ${crypto[1]}` : ''}`, '点击查看全部分区、文件系统类型与原始输出'].join('\n'); }
   return '已读取，点击查看详细信息';
@@ -18,14 +18,23 @@ async function loadHardwareOverview() {
   if (!state.selectedSerial || !state.catalog.length) return;
   const request = beginTargetRequest('hardware');
   const serial = request.serial;
-  state.catalog.forEach((command) => { const target = $(`[data-summary="${command.id}"]`); if (target) target.textContent = '正在读取设备信息…'; });
+  const summaryTarget = (id) => $(`[data-summary="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id}"]`);
+  state.catalog.forEach((command) => { const target = summaryTarget(command.id); if (target) target.textContent = '正在读取设备信息…'; });
+  let sharedGetprop = null;
+  const runOne = (id) => {
+    if (id === 'architecture' || id === 'identity') {
+      sharedGetprop ??= api('/api/commands/execute', { method: 'POST', signal: request.signal, body: JSON.stringify({ id: 'architecture', serial }) });
+      return sharedGetprop;
+    }
+    return api('/api/commands/execute', { method: 'POST', signal: request.signal, body: JSON.stringify({ id, serial }) });
+  };
   const results = await Promise.all(state.catalog.map(async (command) => {
-    try { return [command.id, await api('/api/commands/execute', { method: 'POST', body: JSON.stringify({ id: command.id, serial }) })]; }
+    try { return [command.id, await runOne(command.id)]; }
     catch (error) { return [command.id, { exitCode: -1, stdout: '', error: error.message }]; }
   }));
   if (!request.current()) return;
   state.hardwareOverview = Object.fromEntries(results);
-  results.forEach(([id, result]) => { const target = $(`[data-summary="${id}"]`); if (target) target.textContent = hardwareSummary(id, result); });
+  results.forEach(([id, result]) => { const target = summaryTarget(id); if (target) target.textContent = hardwareSummary(id, result); });
 }
 
 function renderCommand() {
@@ -56,7 +65,7 @@ async function runCommand() {
   const current = () => request.current() && state.selectedCommand === command;
   const button = $('#run-command'); button.disabled = true; $('#command-state').textContent = '执行中…'; $('#output').textContent = '正在等待 ADB 返回…';
   try {
-    const result = await api('/api/commands/execute', { method: 'POST', body: JSON.stringify({ id: command, serial: request.serial }) });
+    const result = await api('/api/commands/execute', { method: 'POST', signal: request.signal, body: JSON.stringify({ id: command, serial: request.serial }) });
     if (!current()) return;
     $('#command-state').textContent = result.exitCode === 0 ? `执行成功 · ${result.durationMs} ms` : `执行结束 · exit ${result.exitCode}`;
     renderResultSummary(result);
@@ -119,6 +128,7 @@ function renderResultSummary(result) {
     target.textContent = '命令未成功执行，请查看下方 stderr 和退出码。';
     return;
   }
+  const currentDevice = state.devices.find((device) => device.serial === state.selectedSerial);
   if (state.selectedCommand === 'memory') {
     const total = memoryKb(result.stdout, 'MemTotal');
     const available = memoryKb(result.stdout, 'MemAvailable');
@@ -126,10 +136,9 @@ function renderResultSummary(result) {
     const cached = memoryKb(result.stdout, 'Cached');
     const swapTotal = memoryKb(result.stdout, 'SwapTotal');
     const swapFree = memoryKb(result.stdout, 'SwapFree');
-    const selectedDevice = state.devices.find((device) => device.serial === state.selectedSerial);
     const availablePercent = total && available !== null ? `${(available / total * 100).toFixed(1)}%` : '未提供';
     const swapUsed = swapTotal !== null && swapFree !== null ? Math.max(0, swapTotal - swapFree) : null;
-    const note = selectedDevice?.isEmulator
+    const note = currentDevice?.isEmulator
       ? '这是 AVD 当前配置和分配给 Android 虚拟机的内存，不是 Mac 的物理总内存。MemAvailable 包含可回收缓存，是判断可用内存的首选指标。'
       : 'MemAvailable 包含可回收缓存，是判断设备可用内存的首选指标；MemFree 仅表示完全空闲的页面。';
     target.innerHTML = `<div class="result-note">${escapeHtml(note)}</div><div class="result-grid">${resultField('系统可见总内存', formatKb(total))}${resultField('当前可用内存', `${formatKb(available)} · ${availablePercent}`)}${resultField('完全空闲内存', formatKb(free))}${resultField('文件缓存', formatKb(cached))}${resultField('Swap 已使用', swapUsed === null ? '未提供' : `${formatKb(swapUsed)} / ${formatKb(swapTotal)}`)}${resultField('内存判断依据', 'MemAvailable（推荐）')}</div>`;
@@ -146,11 +155,10 @@ function renderResultSummary(result) {
     const sources = ['AC powered', 'USB powered', 'Wireless powered', 'Dock powered']
       .filter((source) => batteryValue(result.stdout, source) === 'true')
       .map((source) => source.replace(' powered', ''));
-    const selectedDevice = state.devices.find((device) => device.serial === state.selectedSerial);
     const percent = level && scale && Number(scale) > 0 ? `${(Number(level) / Number(scale) * 100).toFixed(0)}%` : '未提供';
     const formattedVoltage = voltage && !Number.isNaN(Number(voltage)) ? `${(Number(voltage) / 1000).toFixed(2)} V` : '未提供';
     const formattedTemperature = temperature && !Number.isNaN(Number(temperature)) ? `${(Number(temperature) / 10).toFixed(1)} °C` : '未提供';
-    const note = selectedDevice?.isEmulator
+    const note = currentDevice?.isEmulator
       ? '这是 Android Emulator 的虚拟电池状态。电量、温度、电压和 Charge counter 用于模拟测试，不代表宿主机或物理电池。'
       : '温度原始单位通常是 0.1°C，电压原始单位通常是 mV；充电来源由系统 Battery Service 报告。';
     target.innerHTML = `<div class="result-note">${escapeHtml(note)}</div><div class="result-grid">${resultField('当前电量', percent)}${resultField('充电状态', batteryStatus(status))}${resultField('电池健康度', batteryHealth(health))}${resultField('电池温度', formattedTemperature)}${resultField('电池电压', formattedVoltage)}${resultField('供电来源', sources.length ? sources.join('、') : '未连接外部电源')}${resultField('电池技术', technology || '未提供')} ${resultField('电池存在', batteryValue(result.stdout, 'present') === 'true' ? '是' : '否')}</div>`;
@@ -164,8 +172,7 @@ function renderResultSummary(result) {
     const skin = hottestSensor(sensors, [3], /skin|surface|device/i);
     const highestStatus = sensors.reduce((highest, sensor) => Math.max(highest, Number(sensor.status)), 0);
     const temperature = (sensor) => sensor ? `${sensor.value.toFixed(1)} °C · ${sensor.name}` : '系统未提供';
-    const selectedDevice = state.devices.find((device) => device.serial === state.selectedSerial);
-    const note = selectedDevice?.isEmulator
+    const note = currentDevice?.isEmulator
       ? '当前 AVD 只暴露了 battery 和 skin 传感器，因此 CPU/GPU 温度显示为“系统未提供”。真机是否可见取决于厂商 Thermal HAL 和系统权限。'
       : 'CPU/GPU 温度优先按 Android 标准 mType 分类，并以同类传感器中的最高值展示；原始传感器名称保留在数值后。';
     target.innerHTML = `<div class="result-note">${escapeHtml(note)}</div><div class="result-grid">${resultField('CPU 温度', temperature(cpu))}${resultField('GPU 温度', temperature(gpu))}${resultField('电池温度（Thermal HAL）', temperature(battery))}${resultField('机身/表面温度', temperature(skin))}${resultField('当前热状态', thermalStatus(String(highestStatus)))}${resultField('已发现传感器', sensors.length ? `${sensors.length} 个` : '未提供')}</div>`;
@@ -177,15 +184,14 @@ function renderResultSummary(result) {
   }
   const blocks = result.stdout.trim().split(/\n\s*\n/).filter(Boolean);
   const first = blocks[0] || '';
-  const model = cpuValue(first, 'model name');
+  const model = cpuValue(first, 'model name') || cpuValue(result.stdout, 'Hardware') || cpuValue(result.stdout, 'Processor');
   const vendor = cpuValue(first, 'vendor_id');
   const reportedMhz = cpuValue(first, 'cpu MHz');
   const cache = cpuValue(first, 'cache size');
   const flags = cpuValue(first, 'flags') || '';
-  const selectedDevice = state.devices.find((device) => device.serial === state.selectedSerial);
   const logicalCount = blocks.filter((block) => cpuValue(block, 'processor') !== null).length;
-  const architecture = selectedDevice?.abi?.includes('x86_64') || flags.split(/\s+/).includes('lm') ? 'x86-64（64 位）' : selectedDevice?.abi || '未确定';
-  const emulatorNote = selectedDevice?.isEmulator
+  const architecture = currentDevice?.abi?.includes('x86_64') || flags.split(/\s+/).includes('lm') ? 'x86-64（64 位）' : currentDevice?.abi || '未确定';
+  const emulatorNote = currentDevice?.isEmulator
     ? '这是 Android 模拟器暴露的虚拟 CPU 信息。型号和缓存来自宿主机或虚拟层，不代表真实 Android 手机 SoC。'
     : '这是设备内核公开的 CPU 信息；厂商可能省略型号、频率或拓扑字段。';
   const frequency = reportedMhz === '0.001' || reportedMhz === '0' ? '未可信报告（模拟器占位值）' : reportedMhz ? `${reportedMhz} MHz` : '未提供';

@@ -1,5 +1,21 @@
 part of 'server.dart';
 
+final _logcatThreadtimePattern = RegExp(
+  r'^\d\d-\d\d \d\d:\d\d:\d\d\.\d+\s+(\d+)\s+\d+\s+([VDIWEF])\s+([^:]+):\s?(.*)$',
+);
+final _logcatCrashScopePattern = RegExp(
+  r'FATAL EXCEPTION|AndroidRuntime|Fatal signal|SIG(?:SEGV|ABRT|BUS|ILL|FPE)|OutOfMemoryError|FlutterError',
+  caseSensitive: false,
+);
+final _logcatFlutterScopePattern = RegExp(
+  r'flutter|dartvm|fluttererror|dart[_ ]?error|platformexception|missingpluginexception|lateinitializationerror|setstate\(\) called after dispose|unhandled exception|exception',
+  caseSensitive: false,
+);
+final _logcatFlutterNoisePattern = RegExp(
+  r'choreographer|openglrenderer|gralloc|hwcomposer|surfaceflinger|satellitecontroller|telephony|adbd',
+  caseSensitive: false,
+);
+
 Future<void> _streamLogcat(HttpRequest request, String serial) async {
   if (_isIosSimulator(serial)) return _streamIosLogs(request, serial);
   _validateSerial(serial);
@@ -17,10 +33,22 @@ Future<void> _streamLogcat(HttpRequest request, String serial) async {
     _validatePackageName(packageName);
   final adb = await _requireAdb();
   final pids = <String>{};
+  final reduceNoise = request.uri.queryParameters['reduceNoise'] == 'true';
   Timer? pidTimer;
+  var closed = false;
+  var writeChain = Future<void>.value();
+
+  Future<void> writeSse(String payload) {
+    writeChain = writeChain.then((_) async {
+      if (closed) return;
+      request.response.write(payload);
+      await request.response.flush();
+    });
+    return writeChain;
+  }
 
   Future<void> refreshPids({bool announce = false}) async {
-    if (packageName == null || packageName.isEmpty) return;
+    if (closed || packageName == null || packageName.isEmpty) return;
     try {
       final result = await _run(adb, [
         '-s',
@@ -31,7 +59,7 @@ Future<void> _streamLogcat(HttpRequest request, String serial) async {
         '-o',
         'PID,NAME',
       ]);
-      if (result.exitCode != 0) return;
+      if (closed || result.exitCode != 0) return;
       final packagePattern = RegExp('^${RegExp.escape(packageName)}(?::.*)?\$');
       final found = <String>{};
       for (final line in (result.stdout as String).split('\n')) {
@@ -54,15 +82,15 @@ Future<void> _streamLogcat(HttpRequest request, String serial) async {
                 .map((item) => item.group(0)!),
           );
       }
+      if (closed) return;
       if (announce || !_sameStringSet(pids, found)) {
         final previous = pids.toList()..sort();
         pids
           ..clear()
           ..addAll(found);
-        request.response.write(
+        await writeSse(
           'event: meta\ndata: ${jsonEncode({'pids': pids.toList()..sort(), 'previousPids': previous, 'packageName': packageName, 'rebound': true})}\n\n',
         );
-        await request.response.flush();
       }
     } catch (_) {
       // A disconnected device or closed browser ends the surrounding stream.
@@ -79,10 +107,9 @@ Future<void> _streamLogcat(HttpRequest request, String serial) async {
   if (scope == 'app' || scope == 'flutter') {
     // Send a state event before the potentially slow `ps` call, so the UI can
     // immediately distinguish "waiting for app" from a stalled SSE connection.
-    request.response.write(
+    await writeSse(
       'event: meta\ndata: ${jsonEncode({'pids': const <String>[], 'packageName': packageName, 'rebound': false})}\n\n',
     );
-    await request.response.flush();
     await refreshPids();
     pidTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       unawaited(refreshPids());
@@ -97,28 +124,29 @@ Future<void> _streamLogcat(HttpRequest request, String serial) async {
     '-v',
     'threadtime',
   ], runInShell: false);
+  unawaited(process.stderr.drain<void>());
   try {
     await for (final line
         in process.stdout
-            .transform(utf8.decoder)
+            .transform(const Utf8Decoder(allowMalformed: true))
             .transform(const LineSplitter())) {
       if (!_matchesLogScope(
         line,
         scope,
         pids,
-        reduceFlutterNoise:
-            request.uri.queryParameters['reduceNoise'] == 'true',
+        reduceFlutterNoise: reduceNoise,
       ))
         continue;
-      request.response.write('data: ${jsonEncode(line)}\n\n');
-      await request.response.flush();
+      await writeSse('data: ${jsonEncode(line)}\n\n');
     }
   } catch (_) {
     // Client disconnects end the stream.
   } finally {
+    closed = true;
     pidTimer?.cancel();
     process.kill();
     try {
+      await writeChain.catchError((_) {});
       await request.response.close();
     } catch (_) {}
   }
@@ -181,17 +209,17 @@ Future<void> _streamIosLogs(HttpRequest request, String serial) async {
     arguments,
     runInShell: false,
   );
+  unawaited(process.stderr.drain<void>());
+  final iosFlutterPattern = RegExp(
+    r'flutter|dart|exception|error',
+    caseSensitive: false,
+  );
   try {
     await for (final line
         in process.stdout
-            .transform(utf8.decoder)
+            .transform(const Utf8Decoder(allowMalformed: true))
             .transform(const LineSplitter())) {
-      if (scope == 'flutter' &&
-          !RegExp(
-            r'flutter|dart|exception|error',
-            caseSensitive: false,
-          ).hasMatch(line))
-        continue;
+      if (scope == 'flutter' && !iosFlutterPattern.hasMatch(line)) continue;
       request.response.write('data: ${jsonEncode(line)}\n\n');
       await request.response.flush();
     }
@@ -216,6 +244,9 @@ Future<Map<String, Object>> _crashRecovery(
   String serial,
 ) async {
   _validateSerial(serial);
+  if (_isIosSimulator(serial)) {
+    throw UnsupportedError('崩溃恢复当前仅支持 Android');
+  }
   final limit =
       int.tryParse(request.uri.queryParameters['limit'] ?? '') ?? 1000;
   if (limit < 100 || limit > 10000)
@@ -231,30 +262,38 @@ Future<Map<String, Object>> _crashRecovery(
             ...arguments,
           ], timeout: const Duration(seconds: 25))).stdout
           as String;
-  final raw = await run([
-    'logcat',
-    '-d',
-    '-t',
-    '$limit',
-    '-b',
-    'main',
-    '-b',
-    'system',
-    '-b',
-    'crash',
-    '-v',
-    'threadtime',
+  final results = await Future.wait([
+    run([
+      'logcat',
+      '-d',
+      '-t',
+      '$limit',
+      '-b',
+      'main',
+      '-b',
+      'system',
+      '-b',
+      'crash',
+      '-v',
+      'threadtime',
+    ]),
+    run([
+      'logcat',
+      '-d',
+      '-t',
+      '$limit',
+      '-b',
+      'crash',
+      '-v',
+      'threadtime',
+    ]),
+    packageName == null || packageName.isEmpty
+        ? Future.value('未选择应用，无法读取该应用的历史退出原因。')
+        : run(['shell', 'dumpsys', 'activity', 'exit-info', packageName]),
   ]);
-  final crashBuffer = await run([
-    'logcat',
-    '-d',
-    '-t',
-    '$limit',
-    '-b',
-    'crash',
-    '-v',
-    'threadtime',
-  ]);
+  final raw = results[0];
+  final crashBuffer = results[1];
+  final exitInfo = results[2];
   final lines = raw.split('\n');
   String filter(String expression) =>
       lines.where(RegExp(expression, caseSensitive: false).hasMatch).join('\n');
@@ -281,9 +320,6 @@ Future<Map<String, Object>> _crashRecovery(
   final anr = filter(r'ANR in|ActivityManager.*ANR|InputDispatcher');
   final oom = filter(r'OutOfMemoryError');
   final warning = filter(r'\sW\s+[^:]+:\s+.*(?:exception|error)');
-  final exitInfo = packageName == null || packageName.isEmpty
-      ? '未选择应用，无法读取该应用的历史退出原因。'
-      : await run(['shell', 'dumpsys', 'activity', 'exit-info', packageName]);
   final exitEvents = <Map<String, Object?>>[];
   final exitPattern = RegExp(
     r'ApplicationExitInfo #(\d+):\s+timestamp=([^\s]+)\s+pid=(\d+).*?\s+process=(.+?)\s+reason=(\d+) \(([^)]+)\)(.*?)(?=\s+ApplicationExitInfo|\z)',
@@ -316,7 +352,7 @@ Future<Map<String, Object>> _crashRecovery(
     'rawLogcat': raw,
     'exitInfo': exitInfo,
     'crashBuffer': crashBuffer,
-    'anrClues': filter(r'ANR in|ActivityManager.*ANR|InputDispatcher'),
+    'anrClues': anr,
     'tombstoneClues': filter(
       r'tombstone|tombstoned|Fatal signal|backtrace|DEBUG\s+:',
     ),
@@ -349,31 +385,18 @@ bool _matchesLogScope(
   bool reduceFlutterNoise = false,
 }) {
   if (scope == 'all') return true;
-  final match = RegExp(
-    r'^\d\d-\d\d \d\d:\d\d:\d\d\.\d+\s+(\d+)\s+\d+\s+([VDIWEF])\s+([^:]+):\s?(.*)$',
-  ).firstMatch(line);
+  final match = _logcatThreadtimePattern.firstMatch(line);
   final pid = match?.group(1);
   final tag = match?.group(3) ?? '';
   final message = match?.group(4) ?? line;
   if (scope == 'crash') {
-    return RegExp(
-      r'FATAL EXCEPTION|AndroidRuntime|Fatal signal|SIG(?:SEGV|ABRT|BUS|ILL|FPE)|OutOfMemoryError|FlutterError',
-      caseSensitive: false,
-    ).hasMatch('$tag $message');
+    return _logcatCrashScopePattern.hasMatch('$tag $message');
   }
   if (pid == null || !pids.contains(pid)) return false;
   if (scope == 'app') return true;
   final content = '$tag $message';
-  final flutterMatch = RegExp(
-    r'flutter|dartvm|fluttererror|dart[_ ]?error|platformexception|missingpluginexception|lateinitializationerror|setstate\(\) called after dispose|unhandled exception|exception',
-    caseSensitive: false,
-  ).hasMatch(content);
-  if (!flutterMatch) return false;
-  return !reduceFlutterNoise ||
-      !RegExp(
-        r'choreographer|openglrenderer|gralloc|hwcomposer|surfaceflinger|satellitecontroller|telephony|adbd',
-        caseSensitive: false,
-      ).hasMatch(content);
+  if (!_logcatFlutterScopePattern.hasMatch(content)) return false;
+  return !reduceFlutterNoise || !_logcatFlutterNoisePattern.hasMatch(content);
 }
 
 Future<Map<String, Object?>> _logcatSnapshot(

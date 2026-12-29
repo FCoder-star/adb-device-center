@@ -124,7 +124,7 @@ Future<Map<String, Object?>> _listFiles(
     'shell',
     'ls',
     '-1p',
-    directory,
+    _shellQuote(directory),
   ]);
   if (result.exitCode != 0)
     throw StateError(
@@ -135,36 +135,15 @@ Future<Map<String, Object?>> _listFiles(
   final entries = <Map<String, Object>>[];
   for (final rawLine in (result.stdout as String).split('\n')) {
     final line = rawLine.trim();
-    if (line.isEmpty || line == '.' || line == '..' || line.contains('/'))
-      continue;
+    if (line.isEmpty || line == '.' || line == '..') continue;
+    final isDirectory = line.endsWith('/');
+    final name = isDirectory ? line.substring(0, line.length - 1) : line;
+    if (name.isEmpty || name.contains('/')) continue;
     entries.add({
-      'name': line,
-      'path': '$directory/$line',
-      'isDirectory': false,
+      'name': name,
+      'path': '$directory/$name',
+      'isDirectory': isDirectory,
     });
-  }
-  final directoriesResult = await _run(adb, [
-    '-s',
-    serial,
-    'shell',
-    'ls',
-    '-1p',
-    directory,
-  ]);
-  if (directoriesResult.exitCode == 0) {
-    entries.clear();
-    for (final rawLine in (directoriesResult.stdout as String).split('\n')) {
-      final line = rawLine.trim();
-      if (line.isEmpty || line == '.' || line == '..') continue;
-      final isDirectory = line.endsWith('/');
-      final name = isDirectory ? line.substring(0, line.length - 1) : line;
-      if (name.isEmpty || name.contains('/')) continue;
-      entries.add({
-        'name': name,
-        'path': '$directory/$name',
-        'isDirectory': isDirectory,
-      });
-    }
   }
   entries.sort((left, right) {
     final leftDirectory = left['isDirectory'] == true;
@@ -418,14 +397,18 @@ void _validateDownloadPath(String? path) {
   if (path == null ||
       !roots.any(path.startsWith) ||
       path.contains('..') ||
-      path.endsWith('/')) {
+      path.endsWith('/') ||
+      RegExp(r'[\r\n\x00]').hasMatch(path)) {
     throw ArgumentError('文件路径必须位于模拟器共享存储目录');
   }
 }
 
 String _validateDownloadDirectory(String? path) {
-  if (path == null || path.contains('..'))
+  if (path == null ||
+      path.contains('..') ||
+      RegExp(r'[\r\n\x00]').hasMatch(path)) {
     throw ArgumentError('目录必须位于模拟器共享存储目录');
+  }
   final normalized = path.replaceFirst(RegExp(r'/+$'), '');
   const roots = ['/sdcard', '/storage/emulated/0'];
   if (!roots.any(

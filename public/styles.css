@@ -1298,7 +1298,7 @@ label.quick-text-sensitive { display: flex; flex: 0 0 auto; flex-direction: row;
   height: 8px;
   margin-right: 7px;
   border-radius: 50%;
-  background: var(--danger, #f05252);
+  background: var(--red, #f05252);
   box-shadow: 0 0 0 3px rgba(240, 82, 82, 0.14);
 }
 .recording-elapsed.finalizing::before { background: var(--faint); box-shadow: none; }

@@ -1,25 +1,80 @@
 part of 'server.dart';
 
+bool _isAllowedLocalHost(String? host, int port) =>
+    host == null || host == '127.0.0.1:$port' || host == 'localhost:$port';
+
+bool _isAllowedLocalOrigin(String? origin, int port) =>
+    origin == null ||
+    origin == 'http://127.0.0.1:$port' ||
+    origin == 'http://localhost:$port';
+
+bool _requireLocalRequest(
+  HttpRequest request, {
+  bool requireJson = false,
+  bool requireLocalHeader = false,
+  String error = '请从本地页面发起该操作',
+}) {
+  final port = request.connectionInfo?.localPort ?? _port;
+  final origin = request.headers.value('origin');
+  final host = request.headers.value('host');
+  final secFetchSite = request.headers.value('sec-fetch-site');
+  final isCrossSite = secFetchSite == 'cross-site';
+  final badHost = !_isAllowedLocalHost(host, port);
+  final badOrigin = !_isAllowedLocalOrigin(origin, port);
+  final badLocalHeader =
+      requireLocalHeader &&
+      (request.headers.value('x-device-center-local') != '1' || host == null);
+  final badContentType =
+      requireJson && request.headers.contentType?.mimeType != 'application/json';
+  if (badHost || badOrigin || isCrossSite || badLocalHeader || badContentType) {
+    _json(request, {'error': error}, statusCode: HttpStatus.forbidden);
+    return false;
+  }
+  return true;
+}
+
 Future<void> _handle(HttpRequest request) async {
   try {
     final path = request.uri.path;
+    final isMutating = request.method != 'GET' && request.method != 'HEAD';
+    const binaryUploadPaths = {
+      '/api/packages/inspect',
+    };
+    final isBinaryUpload =
+        binaryUploadPaths.contains(path) ||
+        RegExp(
+          r'^/api/devices/[^/]+/(?:files/push|apps/install|packages/prepare)$',
+        ).hasMatch(path);
     if (path == '/api/local/quick-text') {
-      final origin = request.headers.value('origin');
-      final host = request.headers.value('host');
-      final allowed = {'http://127.0.0.1:$_port', 'http://localhost:$_port'};
-      if (request.headers.value('x-device-center-local') != '1' ||
-          !{'127.0.0.1:$_port', 'localhost:$_port'}.contains(host) ||
-          (origin != null && !allowed.contains(origin)) ||
-          request.headers.value('sec-fetch-site') == 'cross-site') {
-        return _json(request, {'error': '请从本地页面管理快捷输入'}, statusCode: HttpStatus.forbidden);
+      if (!_requireLocalRequest(
+        request,
+        requireLocalHeader: true,
+        error: '请从本地页面管理快捷输入',
+      )) {
+        return;
       }
       request.response.headers.set('cache-control', 'no-store');
-      if (request.method == 'GET') return _json(request, {'groups': await _localPresets.read()});
-      if (request.method == 'POST' && request.headers.contentType?.mimeType == 'application/json') {
+      if (request.method == 'GET') {
+        return _json(request, {'groups': await _localPresets.read()});
+      }
+      if (request.method == 'POST' &&
+          request.headers.contentType?.mimeType == 'application/json') {
         await _localPresets.save((await _body(request))['groups']);
         return _json(request, {'success': true});
       }
-      return _json(request, {'error': '不支持的请求'}, statusCode: HttpStatus.methodNotAllowed);
+      return _json(
+        request,
+        {'error': '不支持的请求'},
+        statusCode: HttpStatus.methodNotAllowed,
+      );
+    }
+    if (isMutating &&
+        path.startsWith('/api/') &&
+        !_requireLocalRequest(
+          request,
+          requireJson: request.method == 'POST' && !isBinaryUpload,
+        )) {
+      return;
     }
     if (path == '/api/reproductions' && request.method == 'GET') return _json(request, _testWorkflow.recordings.values.map((record) => record.toJson()).toList());
     final workflowMatch = RegExp(r'^/api/devices/([^/]+)/reproduction(?:/(start|discard))?$').firstMatch(path);
@@ -48,15 +103,11 @@ Future<void> _handle(HttpRequest request) async {
       _validateSerial(serial); _validatePackageName(package);
       if (request.method == 'GET') return _json(request, await _appPermissions.read(serial, package));
       if (request.method == 'POST') {
-        final origin = request.headers.value('origin');
-        if (request.headers.contentType?.mimeType != 'application/json' || (origin != null && origin != 'http://127.0.0.1:$_port' && origin != 'http://localhost:$_port')) return _json(request, {'error': '请从本地页面确认权限操作'}, statusCode: HttpStatus.forbidden);
         return _json(request, await _appPermissions.change(serial, package, await _body(request)));
       }
     }
     final resetMatch = RegExp(r'^/api/devices/([^/]+)/apps/([^/]+)/reset-test$').firstMatch(path);
     if (resetMatch != null && request.method == 'POST') {
-      final origin = request.headers.value('origin');
-      if (request.headers.contentType?.mimeType != 'application/json' || (origin != null && origin != 'http://127.0.0.1:$_port' && origin != 'http://localhost:$_port')) return _json(request, {'error': '请从本地页面确认重置'}, statusCode: HttpStatus.forbidden);
       final serial = Uri.decodeComponent(resetMatch.group(1)!);
       final package = Uri.decodeComponent(resetMatch.group(2)!);
       _validateSerial(serial); _validatePackageName(package);
@@ -67,8 +118,6 @@ Future<void> _handle(HttpRequest request) async {
     if (path == '/api/adb/wireless/discover' && request.method == 'GET') return _json(request, await _wirelessAdb.discover());
     final wirelessMatch = RegExp(r'^/api/adb/wireless/(pair|connect|disconnect)$').firstMatch(path);
     if (wirelessMatch != null && request.method == 'POST') {
-      final origin = request.headers.value('origin');
-      if (request.headers.contentType?.mimeType != 'application/json' || (origin != null && origin != 'http://127.0.0.1:$_port' && origin != 'http://localhost:$_port')) return _json(request, {'error': '请从本地页面操作无线连接'}, statusCode: HttpStatus.forbidden);
       return _json(request, await _wirelessAdb.action(wirelessMatch.group(1)!, await _body(request)));
     }
     if (path == '/api/packages/inspect' && request.method == 'POST') {
@@ -128,11 +177,6 @@ Future<void> _handle(HttpRequest request) async {
     }
     if (path == '/api/scrcpy/install' && request.method == 'GET') return _json(request, await _scrcpyInstaller.snapshot());
     if (path == '/api/scrcpy/install' && request.method == 'POST') {
-      final origin = request.headers.value('origin');
-      if (request.headers.contentType?.mimeType != 'application/json' ||
-          (origin != null && origin != 'http://127.0.0.1:$_port' && origin != 'http://localhost:$_port')) {
-        return _json(request, {'error': '请从本地投屏页面发起安装'}, statusCode: HttpStatus.forbidden);
-      }
       return _json(request, await _scrcpyInstaller.start());
     }
     if (path == '/api/scrcpy/health' && request.method == 'GET') return _json(request, await _scrcpy.health());
@@ -483,39 +527,91 @@ Future<void> _handle(HttpRequest request) async {
           Uri.decodeComponent(recordingDeleteMatch.group(2)!),
         ),
       );
+    if (path.startsWith('/api/')) {
+      return _json(
+        request,
+        {'error': '接口不存在或方法不支持'},
+        statusCode: HttpStatus.notFound,
+      );
+    }
     return await _static(request);
   } catch (error, stackTrace) {
-    if (error is! UploadException && error is! ArgumentError && error is! FormatException) stderr.writeln('$error\n$stackTrace');
-    _json(request, {'error': error.toString()}, statusCode: error is UploadException
-        ? error.statusCode : error is ArgumentError || error is FormatException
-        ? HttpStatus.badRequest : HttpStatus.internalServerError);
+    if (error is! UploadException &&
+        error is! ArgumentError &&
+        error is! FormatException &&
+        error is! UnsupportedError) {
+      stderr.writeln('$error\n$stackTrace');
+    }
+    try {
+      _json(
+        request,
+        {'error': error.toString()},
+        statusCode: error is UploadException
+            ? error.statusCode
+            : error is ArgumentError ||
+                  error is FormatException ||
+                  error is UnsupportedError
+            ? HttpStatus.badRequest
+            : HttpStatus.internalServerError,
+      );
+    } catch (_) {
+      try {
+        await request.response.close();
+      } catch (_) {}
+    }
   }
 }
 
 Future<Map<String, dynamic>> _body(HttpRequest request) async {
   var bytes = 0;
-  final chunks = <int>[];
+  final builder = BytesBuilder(copy: false);
   await for (final chunk in request.timeout(const Duration(seconds: 30))) {
     bytes += chunk.length;
-    if (bytes > 1024 * 1024) throw UploadException('请求内容不能超过 1 MiB', statusCode: HttpStatus.requestEntityTooLarge);
-    chunks.addAll(chunk);
+    if (bytes > 1024 * 1024) {
+      throw UploadException(
+        '请求内容不能超过 1 MiB',
+        statusCode: HttpStatus.requestEntityTooLarge,
+      );
+    }
+    builder.add(chunk);
   }
-  final text = utf8.decode(chunks);
-  return text.isEmpty
-      ? <String, dynamic>{}
-      : jsonDecode(text) as Map<String, dynamic>;
+  final text = utf8.decode(builder.takeBytes());
+  if (text.isEmpty) return <String, dynamic>{};
+  final decoded = jsonDecode(text);
+  if (decoded is! Map<String, dynamic>) {
+    throw const FormatException('请求体必须是 JSON 对象');
+  }
+  return decoded;
 }
 
+File? _resolvePublicFile(String requestPath) {
+  final raw = requestPath == '/' ? 'index.html' : requestPath.substring(1);
+  if (raw.isEmpty || raw.contains('\x00') || raw.contains('\\')) return null;
+  final segments = raw.split('/');
+  if (segments.any((part) => part.isEmpty || part == '.' || part == '..')) {
+    return null;
+  }
+  if (!_publicDirectory.existsSync()) return null;
+  final publicRoot = _publicDirectory.resolveSymbolicLinksSync();
+  final candidate = File(
+    '$publicRoot${Platform.pathSeparator}${segments.join(Platform.pathSeparator)}',
+  );
+  if (!FileSystemEntity.isFileSync(candidate.path)) return null;
+  final resolved = candidate.resolveSymbolicLinksSync();
+  if (!resolved.startsWith('$publicRoot${Platform.pathSeparator}')) {
+    return null;
+  }
+  return File(resolved);
+}
 
 Future<void> _static(HttpRequest request) async {
-  final requested = request.uri.path == '/'
-      ? 'index.html'
-      : request.uri.path.substring(1);
-  final file = File(
-    '${_publicDirectory.path}${Platform.pathSeparator}$requested',
-  );
-  if (!file.existsSync() ||
-      !file.absolute.path.startsWith(_publicDirectory.absolute.path)) {
+  if (request.method != 'GET' && request.method != 'HEAD') {
+    request.response.statusCode = HttpStatus.methodNotAllowed;
+    await request.response.close();
+    return;
+  }
+  final file = _resolvePublicFile(request.uri.path);
+  if (file == null) {
     request.response.statusCode = HttpStatus.notFound;
     await request.response.close();
     return;
@@ -527,6 +623,11 @@ Future<void> _static(HttpRequest request) async {
     'js' => ContentType('application', 'javascript', charset: 'utf-8'),
     _ => ContentType.binary,
   };
+  if (request.method == 'HEAD') {
+    request.response.headers.contentLength = await file.length();
+    await request.response.close();
+    return;
+  }
   await request.response.addStream(file.openRead());
   await request.response.close();
 }
