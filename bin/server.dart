@@ -13,6 +13,7 @@ import 'process_runner.dart';
 import 'uploads.dart';
 import 'ios_install.dart';
 import 'local_presets.dart';
+import 'runtime_paths.dart';
 
 part 'server_devices.dart';
 part 'server_media.dart';
@@ -21,6 +22,7 @@ part 'server_apps.dart';
 part 'server_logs.dart';
 part 'server_files.dart';
 
+final _runtimePaths = RuntimePaths.current;
 final _testWorkflow = TestWorkflow(_requireAdb);
 final _appPermissions = AppPermissions(_requireAdb, busy: _testWorkflow.resetting);
 
@@ -29,15 +31,33 @@ final _wirelessAdb = WirelessAdb(_requireAdb);
 final _androidArtifacts = AndroidArtifacts(_requireAdb);
 final _incidentBusy = <String>{};
 
-final _scrcpyInstaller = ScrcpyInstaller(health: _scrcpy.health, findBrew: () async {
-  if (!Platform.isMacOS) return null;
-  for (final path in ['/opt/homebrew/bin/brew', '/usr/local/bin/brew']) {
-    if (File(path).existsSync()) return path;
-  }
-  return _which('brew');
-});
+final _scrcpyInstaller = ScrcpyInstaller(
+  health: _scrcpy.health,
+  hostArch: _runtimePaths.hostArch,
+  installDirPath: _runtimePaths.managedScrcpyDir.path,
+  installOfficial: Platform.isMacOS
+      ? (log) => installOfficialScrcpyRelease(
+            installDir: _runtimePaths.managedScrcpyDir,
+            arch: _runtimePaths.hostArch,
+            log: log,
+          )
+      : null,
+  findBrew: () async {
+    if (!Platform.isMacOS) return null;
+    for (final path in ['/opt/homebrew/bin/brew', '/usr/local/bin/brew']) {
+      if (File(path).existsSync()) return path;
+    }
+    return _which('brew');
+  },
+);
 
 final _scrcpy = ScrcpyManager(findExecutable: () async {
+  final override = Platform.environment['DEVICE_CENTER_SCRCPY']?.trim();
+  if (override != null && override.isNotEmpty && File(override).existsSync()) {
+    return override;
+  }
+  final managedOrBundled = _runtimePaths.findBundledExecutable('scrcpy');
+  if (managedOrBundled != null) return managedOrBundled;
   final fromPath = await _which('scrcpy');
   if (fromPath != null) return fromPath;
   for (final path in ['/opt/homebrew/bin/scrcpy', '/usr/local/bin/scrcpy']) {
@@ -47,10 +67,8 @@ final _scrcpy = ScrcpyManager(findExecutable: () async {
 }, findAdb: _requireAdb);
 
 const _port = 17321;
-final _publicDirectory = Directory(
-  '${File(Platform.script.toFilePath()).parent.parent.path}${Platform.pathSeparator}public',
-);
-final _localPresets = LocalPresets(File('${_publicDirectory.parent.path}/.device-center/local/quick-text.json'));
+final _publicDirectory = Directory(_runtimePaths.publicDir);
+final _localPresets = LocalPresets(_runtimePaths.localPresetsFile);
 
 final _recordings = <String, _ScreenRecording>{};
 final _recordingFiles = <String, _ScreenRecording>{};
@@ -312,6 +330,7 @@ Future<void> main() async {
     shuttingDown = true;
     final installerTask = _scrcpyInstaller.task;
     if (installerTask != null) {
+      _scrcpyInstaller.cancel();
       await installerTask.timeout(
         const Duration(seconds: 5),
         onTimeout: () {},
@@ -418,12 +437,23 @@ Future<String> _requireAdb() async {
 }
 
 Future<String?> _findExecutable(String name) async {
+  if (name == 'adb') {
+    final override = Platform.environment['DEVICE_CENTER_ADB']?.trim();
+    if (override != null && override.isNotEmpty && File(override).existsSync()) {
+      return override;
+    }
+  }
   final cached = _executableCache[name];
   if (cached != null && File(cached).existsSync()) return cached;
   final fromPath = await _which(name);
   if (fromPath != null && fromPath.isNotEmpty) {
     _executableCache[name] = fromPath;
     return fromPath;
+  }
+  final fromStandard = findStandardExecutable(name);
+  if (fromStandard != null) {
+    _executableCache[name] = fromStandard;
+    return fromStandard;
   }
   for (final root in _androidSdkRoots()) {
     final path =
@@ -432,6 +462,11 @@ Future<String?> _findExecutable(String name) async {
       _executableCache[name] = path;
       return path;
     }
+  }
+  final fromBundle = _runtimePaths.findBundledExecutable(name);
+  if (fromBundle != null) {
+    _executableCache[name] = fromBundle;
+    return fromBundle;
   }
   return null;
 }
@@ -504,13 +539,17 @@ Future<String?> _findEmulator() async {
 }
 
 Future<String?> _which(String executable) async {
-  final result = await _run('which', [executable]);
-  if (result.exitCode != 0) return null;
-  final lines = (result.stdout as String)
-      .split('\n')
-      .map((line) => line.trim())
-      .where((line) => line.isNotEmpty);
-  return lines.firstOrNull;
+  try {
+    final result = await _run('which', [executable]);
+    if (result.exitCode != 0) return null;
+    final lines = (result.stdout as String)
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty);
+    return lines.firstOrNull;
+  } catch (_) {
+    return null;
+  }
 }
 
 Future<ProcessResult> _run(

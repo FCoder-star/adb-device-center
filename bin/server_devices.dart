@@ -73,6 +73,8 @@ Future<Map<String, Object?>> _health() async {
     'adbPath': adb,
     'emulatorPath': emulator,
     'ready': adb != null || simctl || devicectl,
+    'arch': _runtimePaths.hostArch,
+    'bundleMode': _runtimePaths.isAppBundle,
     'platforms': {
       'android': {
         'ready': adb != null,
@@ -91,11 +93,23 @@ Future<Map<String, Object?>> _health() async {
   };
 }
 
+Future<List<Map<String, Object?>>> _safeDeviceProbe(
+  String label,
+  Future<List<Map<String, Object?>>> Function() probe,
+) async {
+  try {
+    return await probe();
+  } catch (error) {
+    stderr.writeln('[devices] $label 扫描失败：$error');
+    return const [];
+  }
+}
+
 Future<List<Map<String, Object?>>> _devices() async {
   final results = await Future.wait([
-    _androidDevices(),
-    _iosSimulatorDevices(),
-    _iosPhysicalDevices(),
+    _safeDeviceProbe('Android', _androidDevices),
+    _safeDeviceProbe('iOS Simulator', _iosSimulatorDevices),
+    _safeDeviceProbe('iOS Physical', _iosPhysicalDevices),
   ]);
   return [...results[0], ...results[1], ...results[2]];
 }
@@ -104,6 +118,10 @@ Future<List<Map<String, Object?>>> _androidDevices() async {
   final adb = await _findExecutable('adb');
   if (adb == null) return [];
   final result = await _run(adb, const ['devices', '-l']);
+  if (result.exitCode != 0) {
+    stderr.writeln('[devices] adb devices 失败（${result.exitCode}）：${result.stderr}');
+    return [];
+  }
   final rawLines = (result.stdout as String)
       .split('\n')
       .skip(1)
@@ -124,18 +142,26 @@ Future<List<Map<String, Object?>>> _androidDevices() async {
         }
       }
       final isReady = state == 'device';
-      final properties = isReady
-          ? await _getProperties(adb, serial)
-          : <String, String>{};
+      var properties = <String, String>{};
+      if (isReady) {
+        try {
+          properties = await _getProperties(adb, serial);
+        } catch (error) {
+          stderr.writeln('[devices] 读取 $serial 属性失败：$error');
+        }
+      }
       final emulatorScore =
           (serial.startsWith('emulator-') ? 40 : 0) +
           (properties['ro.kernel.qemu'] == '1' ? 40 : 0) +
           (properties['ro.boot.qemu'] == '1' ? 30 : 0);
       final isEmulator = emulatorScore >= 40;
-      final avdName = isReady && isEmulator
-          ? (properties['ro.boot.qemu.avd_name'] ??
-                await _getEmulatorAvdName(adb, serial))
-          : null;
+      String? avdName;
+      if (isReady && isEmulator) {
+        try {
+          avdName = properties['ro.boot.qemu.avd_name'] ??
+              await _getEmulatorAvdName(adb, serial);
+        } catch (_) {}
+      }
       return <String, Object?>{
         'serial': serial,
         'state': state,
@@ -176,26 +202,42 @@ Future<List<Map<String, Object?>>> _iosSimulatorDevices({
     '--json',
   ]);
   if (result.exitCode != 0) return [];
-  final root = jsonDecode(result.stdout as String) as Map<String, dynamic>;
-  final devices = root['devices'] as Map<String, dynamic>? ?? const {};
-  final architecture = (await _run('/usr/bin/uname', const [
-    '-m',
-  ])).stdout.toString().trim();
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(result.stdout as String);
+  } catch (_) {
+    return [];
+  }
+  if (decoded is! Map<String, dynamic>) return [];
+  final rawDevices = decoded['devices'];
+  if (rawDevices is! Map<String, dynamic>) return [];
+  var architecture = _runtimePaths.hostArch;
+  try {
+    final uname = (await _run('/usr/bin/uname', const ['-m']))
+        .stdout
+        .toString()
+        .trim();
+    if (uname.isNotEmpty) architecture = uname;
+  } catch (_) {}
   final entries = <Map<String, Object?>>[];
-  for (final runtimeEntry in devices.entries) {
+  for (final runtimeEntry in rawDevices.entries) {
     if (!runtimeEntry.key.contains('.iOS-')) continue;
+    final list = runtimeEntry.value;
+    if (list is! List<dynamic>) continue;
     final version = runtimeEntry.key.split('.iOS-').last.replaceAll('-', '.');
-    for (final raw in (runtimeEntry.value as List<dynamic>)) {
-      final device = raw as Map<String, dynamic>;
+    for (final raw in list) {
+      if (raw is! Map<String, dynamic>) continue;
+      final device = raw;
       if (device['isAvailable'] != true) continue;
-      final udid = device['udid'] as String;
+      final udid = device['udid']?.toString() ?? '';
+      if (udid.isEmpty) continue;
       final booted = device['state'] == 'Booted';
       if (!includeShutdown && !booted) continue;
       entries.add({
         'serial': '$_iosSimulatorPrefix$udid',
         'nativeId': udid,
         'state': booted ? 'device' : 'shutdown',
-        'model': device['name'] as String? ?? 'iOS Simulator',
+        'model': device['name']?.toString() ?? 'iOS Simulator',
         'product': device['deviceTypeIdentifier'],
         'transport': 'CoreSimulator',
         'isEmulator': true,
@@ -242,7 +284,12 @@ Future<List<Map<String, Object?>>> _iosPhysicalDevices() async {
       'devices',
     ], timeout: const Duration(seconds: 10));
     if (result.exitCode != 0 || !await output.exists()) return [];
-    final decoded = jsonDecode(await output.readAsString());
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(await output.readAsString());
+    } catch (_) {
+      return [];
+    }
     if (decoded is! Map<String, dynamic>) return [];
     final resultRoot = decoded['result'];
     if (resultRoot is! Map<String, dynamic>) return [];

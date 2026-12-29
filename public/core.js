@@ -56,3 +56,75 @@ async function api(path, options = {}) {
 
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g, (char) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#039;' }[char])); }
 
+function createUniqueId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function copyTextToClipboard(text) {
+  const value = String(text ?? '');
+  const nativeCopy = window.webkit?.messageHandlers?.deviceCenterCopy;
+  if (nativeCopy && typeof nativeCopy.postMessage === 'function') {
+    nativeCopy.postMessage({ text: value });
+    return;
+  }
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(value);
+      return;
+    } catch (_) {
+      // Fall through to execCommand fallback for WKWebView / non-secure loopback.
+    }
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = value;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  textarea.style.pointerEvents = 'none';
+  document.body.append(textarea);
+  textarea.focus();
+  textarea.select();
+  const ok = typeof document.execCommand === 'function' && document.execCommand('copy');
+  textarea.remove();
+  if (!ok) throw new Error('复制失败');
+}
+
+function saveBlobDownload(blob, filename) {
+  const safeName = String(filename || 'download.bin').replace(/[/\\]/g, '_');
+  const nativeDownload = window.webkit?.messageHandlers?.deviceCenterDownload;
+  if (nativeDownload && typeof nativeDownload.postMessage === 'function' && blob.size <= 64 * 1024 * 1024) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        const comma = result.indexOf(',');
+        const dataBase64 = comma >= 0 ? result.slice(comma + 1) : '';
+        nativeDownload.postMessage({ filename: safeName, mimeType: blob.type || 'application/octet-stream', dataBase64 });
+        resolve();
+      };
+      reader.onerror = () => reject(new Error('读取下载数据失败'));
+      reader.readAsDataURL(blob);
+    });
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = safeName;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return Promise.resolve();
+}
+

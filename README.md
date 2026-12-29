@@ -16,6 +16,33 @@ dart run bin/server.dart
 
 也可以在 Finder 中双击 `start.command` 启动。
 
+## macOS 桌面应用（兼容 Intel 与 Apple Silicon）
+
+项目提供基于原生 Swift + `WKWebView` 的通用 macOS `.app` 封装（最低系统版本 **macOS 13.0**），内置对应架构的独立编译 Dart 服务端二进制（`server-arm64` / `server-x64`），用户无需安装 Dart SDK 或 Homebrew，数据写入 `~/Library/Application Support/Device Center`。
+
+在 macOS 上构建本机架构安装包：
+
+```bash
+# 仅构建当前 Mac 架构的 .app 与 .dmg，并内置官方 Universal adb 与对应架构 scrcpy
+./macos/scripts/build_macos_app.sh --arch host --bundle-tools
+```
+
+构建同时兼容 Intel (`x86_64`) 与 Apple Silicon (`arm64`) 的 Universal 安装包：
+
+1. 推荐直接运行 GitHub Actions 工作流 `.github/workflows/build-macos-app.yml`（在 `macos-15` 与 `macos-15-intel` 上分别原生编译 `server-arm64` / `server-x64`，再合并输出 `Device-Center-macOS-Universal.dmg`）。
+2. 或手动收集两份二进制后在任意 macOS 上合成：
+
+```bash
+./macos/scripts/build_macos_app.sh \
+  --arch universal \
+  --min-macos 13.0 \
+  --server-arm64 /path/to/server-arm64 \
+  --server-x64 /path/to/server-x64 \
+  --bundle-tools
+```
+
+环境变量支持：`DEVICE_CENTER_PORT`、`DEVICE_CENTER_PUBLIC_DIR`、`DEVICE_CENTER_DATA_DIR`、`DEVICE_CENTER_TOOLS_DIR`、`DEVICE_CENTER_BUNDLED_BIN_DIRS`、`DEVICE_CENTER_ADB`、`DEVICE_CENTER_SCRCPY`。
+
 ## 开发与检查
 
 ```bash
@@ -26,13 +53,13 @@ python3 scripts/check.py --browser
 python3 scripts/check.py --browser --fixtures /path/to/fixtures
 ```
 
-检查脚本运行 Dart 分析、独立 Dart 测试（包含本地安全与接口集成测试 `test/server_security_test.dart`）、前端 JavaScript 语法检查和 Node 测试（包含 `test/frontend_fixes_test.cjs`）；默认明确跳过浏览器与 SDK fixture 集成测试。测试使用模拟设备。
+检查脚本运行 Dart 分析、独立 Dart 测试（包含 `test/server_security_test.dart` 与 `test/macos_compatibility_test.dart`）、前端 JavaScript 语法检查和 Node 测试（包含 `test/frontend_fixes_test.cjs` 与 `test/webkit_compat_test.cjs`）；默认明确跳过浏览器与 SDK fixture 集成测试。测试使用模拟设备。
 可用 `DEVICE_CENTER_DART` 指定 Dart，`DEVICE_CENTER_PORT` 指定监听端口，`DEVICE_CENTER_PLAYWRIGHT` 指定 Playwright 模块路径，`DEVICE_CENTER_CHROMIUM` 指定已安装的 Chromium 可执行文件。浏览器测试拦截静态资源与 API，不连接真实设备。
 
 服务入口是 `bin/server.dart`，HTTP 路由、设备、应用、日志、文件和录屏
 按 `server_*.dart` 拆为同一 Dart library 的 part；独立的
-`process_runner.dart`、`uploads.dart`、`ios_install.dart`、`local_presets.dart`
-分别处理进程、上传、iOS ZIP 安装生命周期及本机配置。
+`runtime_paths.dart`、`process_runner.dart`、`uploads.dart`、`ios_install.dart`、`local_presets.dart`
+分别处理运行目录/工具与 Java 查找、进程、上传、iOS ZIP 安装生命周期及本机配置。
 
 前端 `core.js` 提供共享状态与请求管理，`device-tools.js`、`files.js`、
 `logs.js`、`app-data.js` 提供功能，`app.js` 负责页面初始化和导航。
@@ -203,9 +230,9 @@ node --test test/apk_comparison_test.cjs
 
 ## 屏幕投屏
 
-Mac 需安装 scrcpy 2.0 或更新版本：`brew install scrcpy`。已安装旧版本时使用 `brew upgrade scrcpy`。服务自动检测 PATH、`/opt/homebrew/bin`、`/usr/local/bin`，并复用当前 ADB 工具。
+Mac 需使用 scrcpy 2.0 或更新版本。服务按顺序检测 `DEVICE_CENTER_SCRCPY`、应用托管/内置目录（如 `~/Library/Application Support/Device Center/tools/scrcpy` 或 `.app/Contents/Resources/tools/scrcpy-<arch>`）、`PATH`、`/opt/homebrew/bin`、`/usr/local/bin`，并自动配置同目录 `scrcpy-server` 路径及复用当前 ADB 工具。
 
-未安装时，投屏页面提供「安装 scrcpy」按钮，通过本机 Homebrew 安装并显示日志。安装完成后自动检测，失败可重试。未安装 Homebrew 时会显示官网入口和操作提示。安装在后台进行，刷新网页不会重复启动；正常退出本地服务会短暂等待安装收尾（最多 5 秒），并清理活跃的投屏、录屏及复现记录。
+未安装或检测到损坏动态库（例如 Intel Mac 上旧版 Homebrew 依赖失效）时，投屏页面提供「安装 scrcpy」按钮，自动从 Genymobile/scrcpy 官方 Releases 下载对应架构（`arm64` / `x86_64`）的独立预编译包并校验 SHA-256，无需安装 Homebrew。安装完成后自动检测，失败可重试或通过官方发布页手动下载；正常退出本地服务会取消未完成的安装并清理活跃的投屏、录屏及复现记录。
 
 选择在线 Android 设备，进入「设备操控 → 屏幕投屏」，点击「启动投屏」。画面显示在独立窗口中。支持流畅、均衡、清晰和自定义画质，默认均衡、允许控制、不传输声音、不修改手机屏幕状态。声音转发要求 Android 11+；仅观看模式不能开启保持唤醒或关闭实体屏幕。
 

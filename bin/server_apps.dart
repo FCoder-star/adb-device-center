@@ -77,7 +77,10 @@ Future<List<Map<String, Object?>>> _apps(String serial) async {
     }
   }
   final apps = await _mapConcurrent(parsed, 8, (entry) async {
-    final details = await _appDetails(serial, entry.packageName);
+    Map<String, Object?> details = const {};
+    try {
+      details = await _appDetails(serial, entry.packageName);
+    } catch (_) {}
     return <String, Object?>{
       'packageName': entry.packageName,
       'apkPath': entry.apkPath,
@@ -107,7 +110,10 @@ Future<List<Map<String, Object?>>> _iosApps(String serial) async {
     );
   }
   final decoded = await _plistToJson(result.stdout as String);
-  final root = decoded as Map<String, dynamic>;
+  if (decoded is! Map<String, dynamic>) {
+    throw const FormatException('simctl 返回了无效的应用列表格式');
+  }
+  final root = decoded;
   final apps = <Map<String, Object?>>[];
   for (final entry in root.entries) {
     if (entry.value is! Map<String, dynamic>) continue;

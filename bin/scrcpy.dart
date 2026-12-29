@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'process_runner.dart';
+import 'runtime_paths.dart';
 
 class ScrcpySession {
   ScrcpySession(this.serial, this.options);
@@ -40,10 +41,33 @@ class ScrcpyManager {
   Future<Map<String, Object?>> health() async {
     final path = await findExecutable();
     if (path == null) return {'ready': false, 'message': '电脑尚未安装 scrcpy，安装后即可投屏。手机无需安装 App。'};
-    final result = await probe(path, ['--version']);
-    final version = RegExp(r'scrcpy\s+(\d+)\.(\d+)(?:\.\d+)?').firstMatch('${result.stdout}\n${result.stderr}');
-    final supported = result.exitCode == 0 && version != null && int.parse(version.group(1)!) >= 2;
-    return {'ready': supported, 'path': path, 'version': version?.group(0), 'message': supported ? 'scrcpy 已就绪' : '需要 scrcpy 2.0 或更新版本，请运行 brew upgrade scrcpy。'};
+    final ProcessResult result;
+    try {
+      result = await probe(path, ['--version']);
+    } catch (error) {
+      return {'ready': false, 'path': path, 'message': formatProcessError(error, toolName: 'scrcpy')};
+    }
+    final combined = '${result.stdout}\n${result.stderr}'.trim();
+    final version = RegExp(r'scrcpy\s+(\d+)\.(\d+)(?:\.\d+)?').firstMatch(combined);
+    if (result.exitCode != 0) {
+      final lower = combined.toLowerCase();
+      if (lower.contains('dyld:') ||
+          lower.contains('library not loaded') ||
+          lower.contains('symbol not found') ||
+          lower.contains('bad cpu type') ||
+          lower.contains('permission denied') ||
+          lower.contains('exec format error')) {
+        return {'ready': false, 'path': path, 'message': formatProcessError(combined, toolName: 'scrcpy')};
+      }
+      return {'ready': false, 'path': path, 'message': '检测到 scrcpy，但无法正常启动（退出码 ${result.exitCode}）。可点击下方重新安装官方版本。'};
+    }
+    final supported = version != null && int.parse(version.group(1)!) >= 2;
+    return {
+      'ready': supported,
+      'path': path,
+      'version': version?.group(0),
+      'message': supported ? 'scrcpy 已就绪' : '需要 scrcpy 2.0 或更新版本，请点击下方安装官方最新版 scrcpy。',
+    };
   }
 
   static Map<String, dynamic> options(Map<String, dynamic> input) {
@@ -80,6 +104,15 @@ class ScrcpyManager {
     if (options['turnScreenOff'] == true) '--turn-screen-off',
   ];
 
+  static Map<String, String> processEnvironment(String scrcpyPath, String adbPath) {
+    final env = <String, String>{'ADB': adbPath};
+    final siblingServer = File('${File(scrcpyPath).parent.path}${Platform.pathSeparator}scrcpy-server');
+    if (siblingServer.existsSync()) {
+      env['SCRCPY_SERVER_PATH'] = siblingServer.path;
+    }
+    return env;
+  }
+
   Future<Map<String, Object?>> start(String serial, Map<String, dynamic> input) async {
     if (closing) throw StateError('服务正在退出');
     if (!RegExp(r'^[A-Za-z0-9._:-]+$').hasMatch(serial) || serial.startsWith('ios-')) throw ArgumentError('仅支持 Android 设备');
@@ -98,7 +131,18 @@ class ScrcpyManager {
         if ((int.tryParse(sdk.stdout.toString().trim()) ?? 0) < 30) throw StateError('声音转发需要 Android 11 或更新版本，请关闭传输声音');
       }
       if (closing || session.stopping) { session.status = 'stopped'; return session.toJson(); }
-      final process = await Process.start(environment['path'] as String, arguments(serial, session.options), environment: {'ADB': adb}, runInShell: false);
+      final scrcpyPath = environment['path'] as String;
+      final Process process;
+      try {
+        process = await Process.start(
+          scrcpyPath,
+          arguments(serial, session.options),
+          environment: processEnvironment(scrcpyPath, adb),
+          runInShell: false,
+        );
+      } on ProcessException catch (error) {
+        throw StateError(formatProcessError(error, toolName: 'scrcpy'));
+      }
       session.process = process;
       // Native stdout may be block-buffered when captured. The state describes
       // the owned process, not a guarantee that a video frame has been rendered.

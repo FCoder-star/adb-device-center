@@ -181,11 +181,8 @@ $('#incident-form').onsubmit = async (event) => {
     const response = await fetch(`/api/devices/${encodeURIComponent(serial)}/incident`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ package: packageName, note: $('#incident-note').value, reproduction: useReproduction }) });
     if (!response.ok) throw new Error(await readErrorMessage(response, '导出失败'));
     const blob = await response.blob();
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') || '')?.[1] || 'device-incident.zip';
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    const filename = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') || '')?.[1] || 'device-incident.zip';
+    await saveBlobDownload(blob, filename);
     $('#incident-output').textContent = `已导出 ${serial} / ${packageName || '设备现场'}，${(blob.size / 1024).toFixed(1)} KiB。请查看 ZIP 内 manifest.json，确认各项采集是否成功。`;
   } catch (error) { $('#incident-output').textContent = error.message; }
   finally { $('#incident-export').disabled = false; reproductionBusy = false; refreshReproduction(); }
