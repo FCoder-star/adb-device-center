@@ -297,8 +297,47 @@ done
 
 SIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
 echo "==> Signing app bundle (identity: $SIGN_IDENTITY)"
-codesign --force --deep --options runtime --sign "$SIGN_IDENTITY" "$APP_BUNDLE" 2>/dev/null \
-  || codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
+# Sign nested Dart executables explicitly before sealing the outer bundle.
+for server in "$APP_BUNDLE/Contents/MacOS"/server-*; do
+  if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    codesign --force --sign - "$server"
+  else
+    codesign --force --options runtime --sign "$SIGN_IDENTITY" "$server"
+  fi
+  codesign --verify --strict --verbose=2 "$server"
+done
+codesign --force --options runtime --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
+codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
+
+echo "==> Testing signed server on $HOST_ARCH"
+(
+  server="$APP_BUNDLE/Contents/MacOS/server-arm64"
+  if [[ "$HOST_ARCH" == "x86_64" ]]; then
+    server="$APP_BUNDLE/Contents/MacOS/server-x64"
+  fi
+  log="$WORK_DIR/server.log"
+  mkdir -p "$WORK_DIR/data"
+  export DEVICE_CENTER_PORT=0 DEVICE_CENTER_DATA_DIR="$WORK_DIR/data"
+  export DEVICE_CENTER_PUBLIC_DIR="$APP_BUNDLE/Contents/Resources/public"
+  export DEVICE_CENTER_TOOLS_DIR="$APP_BUNDLE/Contents/Resources/tools"
+  "$server" >"$log" 2>&1 &
+  pid=$!
+  trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+  for ((attempt=0; attempt<100; attempt++)); do
+    kill -0 "$pid" 2>/dev/null || break
+    url=$(awk '/^Device Center: http:\/\/127[.]0[.]0[.]1:[0-9]+$/ {print $3; exit}' "$log")
+    if [[ -n "$url" ]]; then
+      if curl --noproxy '*' --fail --silent --show-error --max-time 15 "$url/api/health" >/dev/null; then
+        exit 0
+      fi
+      break
+    fi
+    sleep 0.1
+  done
+  echo "Signed server failed startup: $server" >&2
+  cat "$log" >&2
+  exit 1
+)
 
 if [[ "$SKIP_DMG" -eq 0 ]]; then
   DMG_SUFFIX="$([[ "$ARCH_MODE" == "universal" ]] && echo "Universal" || echo "$HOST_ARCH")"

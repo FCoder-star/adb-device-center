@@ -8,6 +8,7 @@ final class ServerProcess {
   enum ServerError: LocalizedError {
     case missingBinary(String)
     case exitedEarly(Int32, String)
+    case signaled(String, Int32, String)
     case startupTimeout(String)
 
     var errorDescription: String? {
@@ -16,6 +17,9 @@ final class ServerProcess {
         return message
       case .exitedEarly(let code, let logs):
         return "本地服务启动后异常退出（退出码 \(code)）。\n\n\(logs)"
+      case .signaled(let binary, let signal, let logs):
+        let reason = signal == SIGKILL ? "SIGKILL (9)" : "信号 \(signal)"
+        return "\(binary) 被强制终止（\(reason)）。请在 macOS「控制台」中搜索 \(binary)，查看终止原因。\n\n\(logs)"
       case .startupTimeout(let logs):
         return "等待本地服务就绪超时。\n\n\(logs)"
       }
@@ -87,8 +91,11 @@ final class ServerProcess {
         if !proc.isRunning {
           let code = proc.terminationStatus
           let logs = self.snapshotLogs()
+          let error: ServerError = proc.terminationReason == .uncaughtSignal
+            ? .signaled(executableURL.lastPathComponent, code, logs)
+            : .exitedEarly(code, logs)
           DispatchQueue.main.async {
-            completion(.failure(ServerError.exitedEarly(code, logs)))
+            completion(.failure(error))
           }
           return
         }
