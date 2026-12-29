@@ -43,6 +43,14 @@ dart run bin/server.dart
 
 可通过 `DEVICE_CENTER_ADB`、`DEVICE_CENTER_SCRCPY` 和 `BUNDLETOOL_JAR` 指定工具位置。缺少某个平台的工具时，其他平台仍可使用。
 
+## 签名文件查看
+
+打开左侧「签名文件查看」或「Google Play 提审检查 → 查看签名文件」。选择或拖入 JKS、Android Keystore、PKCS#12（P12 / PFX）或 X.509 证书（PEM / CER / CRT / DER），最大 8 MiB。使用完整 JDK 17+，无需连接手机。密钥库请填写库密码，独立证书留空。
+
+- 可选择别名和证书链中的证书，复制 SHA-1、MD5、SHA-256、SHA-512，支持去冒号小写格式。显示证书主体、颁发者、序列号、起止日期和算法。日期状态仅核对有效期。
+- 配置第三方登录时使用对应的**证书指纹**。启用 Google Play 应用签名后，上传证书可能不同于线上应用签名证书。底部的文件哈希用于比对文件。MD5 和 SHA-1 仅供兼容旧平台。
+- 文件和密码经本机回环服务传给 Java 标准输入，查看器不会保存密钥库和密码，也不会导出私钥。仅处理你信任的文件。
+
 ## Google Play 提审检查
 
 ![Google Play 提审检查示例，显示目标 API、结算库、DEX 大小和 R8 三项比例](docs/images/review.png)

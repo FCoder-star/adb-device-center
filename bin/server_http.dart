@@ -46,6 +46,11 @@ Future<void> _handle(HttpRequest request) async {
         RegExp(
           r'^/api/devices/[^/]+/(?:files/push|apps/install|packages/prepare)$',
         ).hasMatch(path);
+    if (path == '/api/local/certificates' && request.method == 'POST') {
+      if (!_requireLocalRequest(request, requireLocalHeader: true)) return;
+      request.response.headers.set('cache-control', 'no-store');
+      return _json(request, await inspectCertificates(request));
+    }
     if (path == '/api/local/quick-text') {
       if (!_requireLocalRequest(
         request,

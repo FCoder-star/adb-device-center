@@ -2017,3 +2017,9 @@ body {
 .review-group summary { color:var(--accent); cursor:pointer; font-size:14px; }
 .review-group .bench-row { margin-top:10px; font-size:13px; }
 .review-group small { overflow-wrap:anywhere; max-width:100%; }
+#cert-viewer { width:min(820px,94vw); max-height:88vh; }
+#cert-viewer .bench-row { padding:10px 14px; }
+#cert-viewer code { font-size:13px; line-height:1.6; }
+#cert-viewer select { max-width:100%; }
+#cert-viewer summary { color:var(--accent); cursor:pointer; }
+#cert-viewer input[type=password] { min-width:200px; }

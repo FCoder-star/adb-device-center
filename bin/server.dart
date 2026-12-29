@@ -6,6 +6,7 @@ import 'scrcpy.dart';
 import 'scrcpy_installer.dart';
 import 'android_artifacts.dart';
 import 'play_review.dart';
+import 'certificate_viewer.dart';
 import 'incident_report.dart';
 import 'wireless_adb.dart';
 import 'test_workflow.dart';

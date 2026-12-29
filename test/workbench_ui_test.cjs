@@ -179,3 +179,21 @@ test('Play review displays six package checks and changes size basis', async t =
   assert.match(await groups.nth(3).innerText(),/300 B/);
   assert.match(await groups.last().textContent(),/debuggable/);
 });
+test('certificate viewer separates hashes, switches aliases and clears secrets',async t=>{
+  const cert = alias => [alias,'JKS 1/1','AB:CD','EF:01','AA:BB','11:22','CN=Test','CN=Demo','123','start','end','SHA256withRSA','RSA','InDate'];
+  const p = await setup(t,{'/api/local/certificates':[cert('alpha'),cert('beta'),['22:33','11:00','AA:00']]});
+  await p.click('[data-local-tool=cert-viewer]');
+  const dialog = p.locator('#cert-viewer');
+  await dialog.locator('[type=file]').setInputFiles({name:'fixture.jks',mimeType:'application/octet-stream',buffer:Buffer.from('sample')});
+  await dialog.locator('[type=password]').fill('test-password');
+  await dialog.locator('[type=submit]').click();
+  await dialog.locator('select').selectOption('1');
+  assert.equal(await dialog.locator('[type=password]').inputValue(),'');
+  await dialog.locator('[type=checkbox]').check();
+  assert.ok(await dialog.getByText('abcd',{exact:true}).isVisible());
+  assert.ok(await dialog.getByText('beta',{exact:true}).isVisible());
+  await dialog.locator('summary').click();
+  assert.ok(await dialog.getByText('2233',{exact:true}).isVisible());
+  await p.keyboard.press('Escape');
+  await dialog.locator('select').waitFor({state:'detached'});
+});
