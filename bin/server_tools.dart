@@ -257,6 +257,29 @@ Future<Object> _workbench(Map<String, dynamic> body) async {
             : number(r'temperature:\s*(-?\d+)')! / 10,
         'battery': number(r'level:\s*(\d+)'),
       };
+    case 'gesture':
+      final type = body['type'];
+      String coord(String key) {
+        final n = body[key];
+        if (n is! int || n < 0 || n > 16384) throw ArgumentError('坐标或时长无效');
+        return '$n';
+      }
+      final args = switch (type) {
+        'tap' => ['tap', coord('x'), coord('y')],
+        'swipe' => [
+          'swipe',
+          coord('x'),
+          coord('y'),
+          coord('endX'),
+          coord('endY'),
+          coord('ms'),
+        ],
+        'back' => ['keyevent', '4'],
+        'home' => ['keyevent', '3'],
+        _ => throw ArgumentError('未知手势'),
+      };
+      await run(['shell', 'input', ...args]);
+      return {'ok': true};
     // commands
     default:
       throw ArgumentError('未知操作');

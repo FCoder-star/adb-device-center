@@ -8,6 +8,7 @@ async function setup(t, data) {
   t.after(() => browser.close());
   await page.route('**/api/**', r => r.fulfill({ json: data[new URL(r.request().url()).pathname] ?? [] }));
   page.on('pageerror', e => console.error(e.message));
+  await page.route('**/screenshot', r => r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')}));
   await page.goto(url);
   await page.waitForSelector('#devices .empty, #devices .device', {state:'attached'});
   await page.waitForFunction(() => !document.querySelector('#devices').innerText.includes('正在读取设备'));
@@ -100,4 +101,13 @@ test('实时性能监测', async t => {
   await p.locator('#app-tab-performance').getByText('12.0%', { exact:true }).first().waitFor({timeout:3000});
   await p.getByText('暂停采样').click();
   assert.ok(await p.getByText('继续采样').isVisible());
+});
+test('自动化测试', async t => {
+  const p = await setup(t, {'/api/devices':[phone], '/api/workbench':{ok:true}});
+  await p.evaluate(() => { showAppDebug(); selectAppTab('automation'); });
+  await p.locator('#app-tab-automation').getByText('回放', { exact:true }).first().waitFor({timeout:3000});
+  await p.locator('#app-tab-automation img').waitFor({state:'attached',timeout:4000});
+  await p.getByText('主页键',{exact:true}).click();
+  await p.locator('#app-tab-automation li').waitFor({timeout:3000});
+  assert.equal(await p.locator('#app-tab-automation li').innerText(),'主页');
 });

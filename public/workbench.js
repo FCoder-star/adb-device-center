@@ -416,3 +416,95 @@ benchTool('performance', '实时性能监测', '每 3 秒读取系统统计，�
   }
   sample();
 });
+
+async function benchScreenshot(serial) {
+  const response = await fetch('/api/devices/' + encodeURIComponent(serial) + '/screenshot', {cache:'no-store'});
+  if (!response.ok) throw new Error(await readErrorMessage(response,'截图失败'));
+  const url = URL.createObjectURL(await response.blob());
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return image;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+const gestureScripts = new Map();
+benchTool('automation', '自动化测试', '在下方设备截图上操作即执行并录制。脚本按设备保留到窗口关闭。回放前请恢复起始页面。', (body, send, status) => {
+  const serial = state.selectedSerial;
+  const steps = gestureScripts.get(serial) || [];
+  gestureScripts.set(serial, steps);
+  body.innerHTML = '<div class="app-toolbar"></div><div class="bench-split"><div></div><ol class="bench-list"></ol></div>';
+  const bar = body.firstChild, screen = body.querySelector('.bench-split div'), list = body.querySelector('ol');
+  let busy = false, cancelled = false, image;
+  const observer = new MutationObserver(() => {
+    if (!body.isConnected || body.closest('.hidden')) { cancelled = true; observer.disconnect(); }
+  });
+  observer.observe($('#app-debug-panel'), {attributes:true, attributeFilter:['class'], childList:true, subtree:true});
+  const active = () => body.isConnected && !body.closest('.hidden') && state.selectedSerial === serial && !cancelled;
+  const delay = ms => new Promise(resolve => setTimeout(resolve,ms));
+  function redraw() {
+    list.replaceChildren();
+    for (const s of steps) {
+      const item = document.createElement('li');
+      item.textContent = ({tap:'点击',swipe:'滑动 / 长按',back:'返回',home:'主页',wait:'等待 1 秒'})[s.type] +
+        (s.x == null ? '' : ' (' + s.x + ', ' + s.y + ')') + (s.endX == null ? '' : ' → (' + s.endX + ', ' + s.endY + ')');
+      list.append(item);
+    }
+  }
+  async function perform(sequence, record = false) {
+    if (busy) return;
+    busy = true;
+    cancelled = false;
+    status.textContent = '读取画面…';
+    try {
+      for (const [i,step] of sequence.entries()) {
+        if (!active()) break;
+        status.textContent = '执行 ' + (i+1) + ' / ' + sequence.length;
+        if (step.type === 'wait') await delay(1000);
+        else {
+          if (step.width && (image?.naturalWidth !== step.width || image?.naturalHeight !== step.height)) throw new Error('画面尺寸变化，请重新录制');
+          await api('/api/workbench',{method:'POST',body:JSON.stringify({...step,action:'gesture',serial})});
+          await delay(450);
+        }
+        if (record) { steps.push(step); redraw(); }
+        if (!active()) break;
+        await capture();
+      }
+      if (!sequence.length) await capture();
+      status.textContent = active() ? '就绪 · 已记录 ' + steps.length + ' 步' : '已停止';
+    } catch (error) { status.textContent = error.message; }
+    finally { busy = false; }
+  }
+  async function capture() {
+    image = await benchScreenshot(serial);
+    image.className = 'bench-screen';
+    image.draggable = false;
+    screen.replaceChildren(image);
+    let start;
+    function point(e) {
+      const rect = image.getBoundingClientRect();
+      const scale = (offset,size,n) => Math.max(0,Math.min(n-1,Math.floor(offset*n/size)));
+      return [scale(e.clientX-rect.left,rect.width,image.naturalWidth),scale(e.clientY-rect.top,rect.height,image.naturalHeight)];
+    }
+    image.onpointerdown = e => {
+      if (!busy && e.button === 0) { image.setPointerCapture(e.pointerId); start = [...point(e), Date.now()]; }
+    };
+    image.onpointerup = e => {
+      if (!start || busy) return;
+      const [x,y,time] = start, [endX,endY] = point(e);
+      start = null;
+      const ms = Math.min(5000,Date.now()-time);
+      const step = {x,y,width:image.naturalWidth,height:image.naturalHeight};
+      perform([Math.hypot(x-endX,y-endY)<12 && ms<450 ? {...step,type:'tap'} : {...step,type:'swipe',endX,endY,ms}],true);
+    };
+  }
+  for (const [type,label] of Object.entries({back:'返回键',home:'主页键',wait:'等待 1 秒'})) benchButton(bar,label,()=>perform([{type}],true));
+  benchButton(bar,'更新画面',()=>perform([]));
+  benchButton(bar,'撤销记录',()=>{ if (!busy) { steps.pop(); redraw(); } });
+  benchButton(bar,'清空脚本',()=>{ if (!busy && confirm('清空当前设备脚本？')) { steps.length = 0; redraw(); } });
+  benchButton(bar,'回放',()=>{ if (!busy && steps.length && confirm('将在 ' + serial + ' 实际执行 ' + steps.length + ' 步，请确认页面及操作安全。')) perform([...steps]); });
+  benchButton(bar,'停止',()=>{ cancelled = true; });
+  redraw();
+  perform([]);
+});

@@ -2008,3 +2008,7 @@ body {
 .compact-sidebar .sidebar .side-label { margin-block:8px; }
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
 .tool-dialog label input[type=checkbox] { width:18px; height:18px; accent-color:#ffba5b; }
+.bench-split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; gap:14px; }
+.bench-screen { display:block; max-height:58vh; max-width:100%; margin:auto; touch-action:none; border-radius:10px; box-shadow:0 0 0 1px #ffffff20; }
+.bench-list { max-height:58vh; overflow:auto; overflow-wrap:anywhere; }
+.bench-list button { display:block; width:100%; text-align:left; white-space:normal; margin-bottom:5px; }
