@@ -57,6 +57,7 @@ dart run bin/server.dart
 | Play Billing | 读取清单中的 `com.google.android.play.billingclient.version`。只有结算权限、版本缺失或声明冲突时，应检查发布构建的依赖树 |
 | 16 KB 页面 | 逐个检查 SO 的 ELF 加载段和 APK 未压缩条目起始偏移。AAB 需另查生成的 APK，静态对齐仍需配合 16 KB 设备运行验证 |
 | 敏感权限 | 列出清单中的定位、媒体、通知、存储等声明和整改建议。AAB 检查 base 模块，实际使用及政策资格需人工复核。 |
+| 第三方 SDK | 结合 DEX 类名和包内版本文件识别 Firebase、AdMob、Facebook、Adjust 等组件。混淆或移除元数据可能造成漏检。 |
 | 未压缩 DEX | 合计 APK 根目录或 AAB 各模块 dex 目录下的 `classes*.dex`，按十进制 MB 显示。接近门槛时以控制台为准 |
 | 混淆、优化、缩减 | AAB 包含 `BUNDLE-METADATA/com.android.tools/r8.json` 时，从 100% 分别减去 stats 中的 `noObfuscationPercentage`、`noOptimizationPercentage`、`noShrinkingPercentage` |
 | 辅助统计 | 映射表改名率统计 proguard.map 中全限定类名发生变化的条目，包含包名变化。短类名占比统计 DEX 定义中末段仅含 1–2 个英文字母的类，包含第三方库 |

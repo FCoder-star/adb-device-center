@@ -12,6 +12,20 @@ void check(bool value, String label) {
 }
 
 Future<void> main(List<String> args) async {
+  final inventory = SdkInventory()
+    ..inspectClass('Lcom/facebook/FacebookSdk;')
+    ..inspectClass('Lcom/adjust/sdk/Adjust;')
+    ..properties('base/root/firebase-analytics.properties', 'version=22.0.0')
+    ..properties(
+      'META-INF/maven/com.google.android.gms/play-services-ads/pom.properties',
+      'version=23.1.0',
+    );
+  check(
+    inventory.report.length == 4 &&
+        inventory.report.last['version'] == '23.1.0' &&
+        inventory.report.first['version'] == '',
+    'SDK evidence and version files',
+  );
   final perms =
       reviewManifest(
             '<manifest><uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission-sdk-23 android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/><uses-permission android:name="android.permission.INTERNET"/></manifest>',

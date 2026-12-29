@@ -120,7 +120,7 @@ Map<String, Object?> reviewR8(Map data) {
 }
 
 // Count defined classes, not referenced types. This heuristic is separate from R8 stats.
-(int, int) reviewDex(Uint8List bytes) {
+(int, int) reviewDex(Uint8List bytes, {SdkInventory? inventory}) {
   final view = ByteData.sublistView(bytes);
   int word(int i) => view.getUint32(i, Endian.little);
   if (bytes.length < 112 ||
@@ -151,6 +151,7 @@ Map<String, Object?> reviewR8(Map data) {
       if (++p - from > 4096) throw FormatException('DEX 类名异常');
     }
     final name = String.fromCharCodes(bytes, from, p);
+    inventory?.inspectClass(name);
     if (!name.startsWith('L') || !name.endsWith(';'))
       throw FormatException('DEX 描述符异常');
     final simple = name
@@ -259,6 +260,20 @@ Future<Map<String, Object?>> reviewPackage(File file, bool aab) async {
       warnings.add('r8.json 无法解析');
     }
   }
+  final inventory = SdkInventory();
+  if (entries != null) {
+    for (final e
+        in entries.where((e) => inventory.component(e.name) != null).take(64)) {
+      try {
+        inventory.properties(
+          e.name,
+          utf8.decode(await _read(unzip, ['-p', file.path, e.name], 65536)),
+        );
+      } catch (_) {
+        warnings.add('版本文件不可读：' + e.name);
+      }
+    }
+  }
   if (dex.isNotEmpty) {
     try {
       if (dex.length > 128 || size > 512 << 20)
@@ -271,7 +286,8 @@ Future<Map<String, Object?>> reviewPackage(File file, bool aab) async {
           entry.key,
         ], 96 << 20);
         if (bytes.length != entry.value) throw FormatException('DEX 长度不匹配');
-        final counts = reviewDex(bytes);
+        final counts = reviewDex(bytes, inventory: inventory);
+        inventory.inspectDex(bytes);
         total += counts.$1;
         short += counts.$2;
       }
@@ -287,6 +303,7 @@ Future<Map<String, Object?>> reviewPackage(File file, bool aab) async {
       warnings.add("原生库检查不完整");
     }
   }
+  result['sdks'] = inventory.report;
   return result;
 }
 
@@ -327,4 +344,97 @@ Map<String, String>? permissionReview(String? name, String? max) {
     'advice': rule.$2,
     if (max != null) 'max': max,
   };
+}
+
+class SdkInventory {
+  static const prefixes = {
+    'Lcom/google/firebase/analytics/': 'Firebase Analytics',
+    'Lcom/google/firebase/crashlytics/': 'Firebase Crashlytics',
+    'Lcom/google/firebase/messaging/': 'Firebase Messaging',
+    'Lcom/google/firebase/': 'Firebase',
+    'Lcom/google/android/gms/ads/': 'AdMob',
+    'Lcom/facebook/appevents/': 'Facebook',
+    'Lcom/facebook/FacebookSdk;': 'Facebook',
+    'Lcom/adjust/sdk/': 'Adjust',
+    'Lcom/appsflyer/': 'AppsFlyer',
+    'Lcom/android/billingclient/': 'Play Billing',
+  };
+  static const artifacts = {
+    'firebase-common': 'Firebase',
+    'firebase-analytics': 'Firebase Analytics',
+    'firebase-crashlytics': 'Firebase Crashlytics',
+    'firebase-messaging': 'Firebase Messaging',
+    'play-services-ads': 'AdMob',
+    'play-services-ads-lite': 'AdMob Lite',
+    'facebook-core': 'Facebook',
+    'facebook-android-sdk': 'Facebook Android',
+    'adjust-android': 'Adjust',
+    'af-android-sdk': 'AppsFlyer',
+    'billing': 'Play Billing',
+  };
+  final _sources = <String, Set<String>>{}, _versions = <String, Set<String>>{};
+  void add(String name, String source, [String? version]) {
+    (_sources[name] ??= {}).add(source);
+    if (version != null &&
+        RegExp(r'^\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?$').hasMatch(version))
+      (_versions[name] ??= {}).add(version);
+  }
+
+  void inspectClass(String descriptor) {
+    for (final prefix in prefixes.entries) {
+      if (descriptor.startsWith(prefix.key)) {
+        add(
+          prefix.value,
+          'DEX · ' + prefix.key.substring(1).replaceAll('/', '.'),
+        );
+        break;
+      }
+    }
+  }
+
+  void inspectDex(Uint8List bytes) {
+    if (!_sources.containsKey('Adjust') && !_sources.containsKey('Facebook'))
+      return;
+    final text = latin1.decode(bytes);
+    if (_sources.containsKey('Facebook')) {
+      final version = RegExp(r'FBAndroidSDK[./](\d+\.\d+\.\d+)\x00')
+          .firstMatch(text)?[1];
+      if (version != null) add('Facebook', 'DEX · FBAndroidSDK', version);
+    }
+    for (final m in RegExp(
+      r'\x00android([0-9]+\.[0-9]+\.[0-9]+)\x00',
+    ).allMatches(text)) {
+      if (_sources.containsKey('Adjust'))
+        add('Adjust', 'DEX · Adjust 客户端标识', m[1]);
+    }
+  }
+
+  String? component(String path) {
+    final match = RegExp(
+      r'^(?:[\w.-]+/root/)?(?:META-INF/maven/[\w.-]+/([\w.-]+)/pom|([\w.-]+))\.properties$',
+    ).firstMatch(path);
+    return match == null ? null : artifacts[match[1] ?? match[2]];
+  }
+
+  void properties(String path, String value) {
+    final sdk = component(path);
+    if (sdk != null)
+      add(
+        sdk,
+        path,
+        RegExp(
+          r'^\s*version\s*[:=]\s*(\S+)',
+          multiLine: true,
+        ).firstMatch(value)?[1],
+      );
+  }
+
+  List<Map<String, String>> get report => [
+    for (final e in _sources.entries)
+      {
+        'name': e.key,
+        'version': _versions[e.key]?.join(' / ') ?? '',
+        'source': e.value.join(' · '),
+      },
+  ];
 }

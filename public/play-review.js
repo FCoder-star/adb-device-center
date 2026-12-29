@@ -119,4 +119,8 @@ function renderPackageChecks(results, data) {
     section('敏感权限',data.permissions.length + ' 项声明 · 请核对实际用途',
       data.permissions.map(p => [p.name + (p.max ? ' · ≤ API ' + p.max : ''),p.category,p.advice]));
   }
+  if (data.sdks) {
+    section('第三方 SDK',data.sdks.length ? data.sdks.length + ' 个组件' : '未找到已知特征',
+      data.sdks.map(s => [s.name,s.version || '版本未知',s.source]));
+  }
 }
