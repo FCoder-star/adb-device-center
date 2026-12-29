@@ -1,299 +1,159 @@
 # Device Center
 
-本地 Android 与 iOS 设备工作台。服务只监听
-`127.0.0.1:17321`，Android 通过 `adb`/`emulator` 工作，iOS
-Simulator 通过 Xcode `simctl` 工作，iOS 真机通过 `devicectl` 发现。各工具链独立检测，缺少其中一套
-不会影响另一套功能。
+在电脑上连接 Android 设备、检查安装包、调试应用并导出问题现场。可以运行 macOS 桌面应用，也可以从源码启动本地网页。**检查 APK 或 AAB 无需连接手机。**
 
-## 界面预览
+[快速开始](#快速开始) · [Google Play 提审检查](#google-play-提审检查) · [设备与应用调试](#设备与应用调试) · [本地打包](#本地打包) · [常见问题](#常见问题)
 
-![Device Center 首页，提供真机连接和模拟器管理入口](docs/images/welcome.png)
+![Device Center 首页，右侧展示连接设备与模拟器入口](docs/images/welcome.png)
 
-| 设备检测 | 应用调试 |
-| :--- | :--- |
-| [![查看处理器、内存、电池和屏幕等硬件信息](docs/images/inspection.png)](docs/images/inspection.png) | [![安装 APK 或 AAB、对比安装包并查看安装结果](docs/images/debug.png)](docs/images/debug.png) |
+本文截图来自当前网页界面，设备、应用和提审数值均为演示数据。点击缩略图可查看完整界面。
 
-截图中的设备信息为模拟数据。点击缩略图可查看大图。
+## 快速开始
 
-## 启动
+### 使用 macOS 桌面应用
+
+在 macOS 13 或更高版本上，打开与芯片架构匹配的 DMG，将 **Device Center.app** 拖入「应用程序」后启动。Universal 包同时支持 Apple Silicon 和 Intel。桌面包自带本地服务，运行时无需安装 Dart。是否附带 adb 和 scrcpy 取决于打包选项。
+
+- **检查安装包**：打开「应用调试 → Google Play 提审检查」，选择一个 APK 或 AAB。
+- **连接 Android**：开启开发者选项和 USB 调试，插入数据线，在手机上确认电脑的调试授权。也可打开「连接设备」进行无线配对。
+- **没有真机**：打开「模拟器管理」，启动已配置的 Android AVD 或 iOS Simulator。
+
+### 从源码运行
+
+安装 [Dart SDK](https://dart.dev/get-dart)，在终端执行
 
 ```bash
-cd /path/to/adb-device-center
+git clone https://github.com/FCoder-star/adb-device-center.git
+cd adb-device-center
 dart run bin/server.dart
 ```
 
-打开 `http://127.0.0.1:17321`（可通过环境变量 `DEVICE_CENTER_PORT` 指定其他回环端口，服务始终仅监听 `127.0.0.1`）。
+访问 [本地工作台](http://127.0.0.1:17321)。服务只监听本机回环地址，按 Ctrl+C 停止。端口冲突时可用 `DEVICE_CENTER_PORT=17322 dart run bin/server.dart`，并访问对应端口。macOS 也可以双击 [start.command](start.command) 在默认端口启动或复用服务。
 
-也可以在 Finder 中双击 `start.command` 启动。
+### 按功能准备工具
 
-## macOS 桌面应用（兼容 Intel 与 Apple Silicon）
+| 功能 | 所需工具 |
+| --- | --- |
+| Android 真机、无线调试 | [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 中的 adb |
+| Android 模拟器 | Android Emulator、系统镜像和已创建的 AVD |
+| APK 清单、签名 | Android SDK Build-Tools 中的 aapt2 和 apksigner |
+| AAB 清单、通用 APK 转换 | Java 17+、[bundletool](https://github.com/google/bundletool) 和 unzip。转换安装另需调试密钥 |
+| Android 投屏 | [scrcpy](https://github.com/Genymobile/scrcpy) 2.0+，也可在投屏页安装 |
+| iOS 模拟器与真机识别 | macOS、完整 Xcode、对应的 Simulator 运行时或已配对真机 |
 
-项目提供基于原生 Swift + `WKWebView` 的通用 macOS `.app` 封装（最低系统版本 **macOS 13.0**），内置对应架构的独立编译 Dart 服务端二进制（`server-arm64` / `server-x64`），用户无需安装 Dart SDK 或 Homebrew，数据写入 `~/Library/Application Support/Device Center`。
+可通过 `DEVICE_CENTER_ADB`、`DEVICE_CENTER_SCRCPY` 和 `BUNDLETOOL_JAR` 指定工具位置。缺少某个平台的工具时，其他平台仍可使用。
 
-在 macOS 上构建本机架构安装包：
+## Google Play 提审检查
+
+![Google Play 提审检查示例，显示目标 API、结算库、DEX 大小和 R8 三项比例](docs/images/review.png)
+
+1. 进入「应用调试 → Google Play 提审检查」，选择或拖入单个发布包，最大 1 GiB。文件由本机服务处理，无需安装应用或上传至 Google。
+2. 选择「普通应用」或「游戏」，再选择发布平台。切换选项会重新判断已有结果，无需重新上传。
+3. 检查提示，点击「导出报告」保存 JSON。将报告与同一版本在 Play Console 的 App Bundle Explorer 中显示的数据核对。
+
+| 检查项 | 读取方式与限制 |
+| --- | --- |
+| 目标 API | 从 APK 清单或 AAB 的 base 模块清单读取 `targetSdkVersion`，与所选平台的新应用及更新要求比较 |
+| Play Billing | 读取清单中的 `com.google.android.play.billingclient.version`。只有结算权限、版本缺失或声明冲突时，应检查发布构建的依赖树 |
+| 未压缩 DEX | 合计 APK 根目录或 AAB 各模块 dex 目录下的 `classes*.dex`，按十进制 MB 显示。接近门槛时以控制台为准 |
+| 混淆、优化、缩减 | AAB 包含 `BUNDLE-METADATA/com.android.tools/r8.json` 时，从 100% 分别减去 stats 中的 `noObfuscationPercentage`、`noOptimizationPercentage`、`noShrinkingPercentage` |
+| 辅助统计 | 映射表改名率统计 proguard.map 中全限定类名发生变化的条目，包含包名变化。短类名占比统计 DEX 定义中末段仅含 1–2 个英文字母的类，包含第三方库 |
+
+**如何理解百分比？** R8 分数反映构建配置允许处理的代码范围。缺少统计时显示「—」，实际为零时显示 0%。仅凭短类名或映射表无法复现 Google Play 的完整评分，两项辅助数据均不参与门槛判断。
+
+### 政策快照 · 2026 年 12 月
+
+- [目标 API 要求](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en)规定，新应用和更新在手机、平板上至少需 API 36，Wear OS 和 Android Automotive OS 需 API 35，Android TV 和 XR 需 API 34。
+- [Billing 版本时间表](https://developer.android.com/google/play/billing/deprecation-faq)列出的 7.x 常规提交期限已过，8.x 的常规期限为 2027 年 8 月 31 日。未使用 Play Billing 的应用无需据此添加依赖。
+- [DEX 要求](https://support.google.com/googleplay/android-developer/answer/18852573?hl=en#Dex)自 **2027 年 2 月 15 日**起适用。普通应用 DEX 超过 10 MB、游戏超过 50 MB 时，每项可用指标均需达到 25%。例如 45.9 MB 的普通应用有 41% 混淆率，这一项超过门槛。若另两项没有数据，Google 仅评估可用项。
+- 如需排查保留规则，可参考 [R8 Configuration Analyzer](https://developer.android.com/topic/performance/app-optimization/r8-configuration-analyzer)。AGP 9.3.0 及以上可执行 `./gradlew :app:analyzeReleaseR8Config`。
+
+检查规则随代码发布，无法保证与之后更新的政策或实际提审结果完全一致。
+
+## 设备与应用调试
+
+| 设备检测 | APK 管理 |
+| --- | --- |
+| [![处理器、内存、电池、屏幕和存储信息](docs/images/inspection.png)](docs/images/inspection.png) | [![解析、安装和管理 Android 应用](docs/images/debug.png)](docs/images/debug.png) |
+
+### 选择目标
+
+左侧选择设备，顶部确认连接序列号，再选择目标应用。前台默认每 5 秒检查一次插拔，当前连接断开后保留原目标，避免误操作其他设备。「设备别名与收藏」按连接序列号保存，收藏置顶。无线地址变化后可能需要重新设置。
+
+Android 11 及以上可以无线连接。让电脑和手机处于同一局域网，打开手机的「无线调试 → 使用配对码配对设备」。在工作台输入配对地址、配对端口和配对码，配对成功后使用无线调试主页的**连接端口**连接。两个端口可能不同。
+
+### 按任务找入口
+
+| 想做什么 | 操作 |
+| --- | --- |
+| 查看硬件 | 在「硬件检测」选择项目，查看命令、参数、兼容处理和原始输出 |
+| 安装或对比 | 「应用调试 → APK 管理」先核对设备、版本和签名，再确认安装。「两份 APK 对比」可离线比较版本、权限、ABI 和签名等差异 |
+| 备份应用 | 「应用详情与提取」查看 SDK、版本和安装信息。仅提取有权备份的用户安装包，拆分 APK 需逐个保存，备份不含应用数据 |
+| 定位页面 | 「当前页面 Activity」复制包名和组件。「UI 布局检查器」可点选截图或搜索资源 ID，仅能看到无障碍树公开的控件 |
+| 复现操作 | 「自动化测试」在工作台截图上点击、长按或滑动，可加入导航键和等待。脚本按设备保留至窗口关闭，回放前先恢复起始页面。回放会实际操作手机 |
+| 采集问题 | 「实时 Logcat」按应用、级别和关键字筛选。「导出问题现场」可开始复现，操作后结束并导出 ZIP。分享前检查截图、日志、设备属性和应用信息 |
+| 查看资源使用 | 「应用数据 → 实时性能监测」每 3 秒采集 CPU、内存、电量与电池温度，保留最近 60 次，可暂停或导出 CSV。单个应用的内存用 PSS/RSS 页面查看 |
+| 管理权限 | 「权限与重置」支持授权、撤销和重置权限申请。**清除数据并重启会永久删除应用本地数据**，请先确认序列号和包名 |
+| 投屏与录制 | 「设备操控」可启动独立 scrcpy 窗口、截图和录屏。截图历史可画框、自由标注、撤销、滑动对比同尺寸截图并导出 PNG |
+| 调整系统 | 「系统参数快捷调节」可改动画、字体、触摸显示和休眠时间。更改会保留在手机上，部分厂商限制写入 |
+| 调试网络 | 「系统与文件」支持 TCP 正向和反向转发。用完请移除映射。Wi-Fi 页面默认读取接口信息，主动检测才会访问 1.1.1.1 和 example.com |
+
+### 文件与文本
+
+| 文件管理器 | ADB 输入 |
+| --- | --- |
+| [![浏览共享存储目录和上传文件](docs/images/files.png)](docs/images/files.png) | [![向手机当前输入框发送文本](docs/images/input.png)](docs/images/input.png) |
+
+- **文件管理器**支持浏览与筛选共享存储、上传下载、新建文件夹和重命名。删除操作无法撤销，目录必须为空。「文件推送与下载」支持多选文件。
+- **ADB 输入**需要先在手机点选目标输入框。电脑上按回车发送单行文本。中文和 Emoji 需要在手机上安装、启用并选中 ADB Keyboard。常用条目只填入文本，确认后再发送。
+- **快捷输入**可分组管理。敏感字段遮罩仅用于界面显示，源码模式下预设保存在本机明文文件 `.device-center/local/quick-text.json`。不要输入实际密码或验证码，也不要分享本机配置目录。
+
+按 **⌘ K / Ctrl K** 搜索功能，方向键选择，回车打开。「开发者工具箱」支持 JSON、URL、Base64 和时间戳转换。「应用设置中心」可调整自动识别间隔、侧栏密度和动效。
+
+### iOS 支持范围
+
+iOS Simulator 支持启动与关闭、应用管理、统一日志、Deep Link、截图、录屏、剪贴板和沙盒文件传输。可安装为模拟器构建的本地 `.app` 或包含单个 `.app` 的 ZIP。普通 iPhone 的 IPA 无法直接安装到模拟器。文件操作限于应用的 `Documents`、`Library/Caches` 和 `tmp`。iOS 真机目前仅提供识别与基础信息。
+
+## 本地打包
+
+在装有 Dart 和 Xcode 命令行工具的 Mac 上，从仓库根目录执行
 
 ```bash
-# 仅构建当前 Mac 架构的 .app 与 .dmg，并内置官方 Universal adb 与对应架构 scrcpy
 ./macos/scripts/build_macos_app.sh --arch host --bundle-tools
 ```
 
-构建同时兼容 Intel (`x86_64`) 与 Apple Silicon (`arm64`) 的 Universal 安装包：
+M 系列 Mac 会构建 arm64 版本，Intel Mac 会构建 x86_64 版本。产物位于 `dist/macos/`，包括应用和 DMG。`--bundle-tools` 会准备 adb 和 scrcpy，需要网络连接。
 
-1. 推荐直接运行 GitHub Actions 工作流 `.github/workflows/build-macos-app.yml`（在 `macos-15` 与 `macos-15-intel` 上分别原生编译 `server-arm64` / `server-x64`，再合并输出 `Device-Center-macOS-Universal.dmg`）。
-2. 或手动收集两份二进制后在任意 macOS 上合成：
+如需同时支持两种芯片，可运行 [macOS 构建工作流](.github/workflows/build-macos-app.yml)，或分别在对应架构上编译服务端后合并
 
 ```bash
-./macos/scripts/build_macos_app.sh \
-  --arch universal \
-  --min-macos 13.0 \
+./macos/scripts/build_macos_app.sh --arch universal \
   --server-arm64 /path/to/server-arm64 \
   --server-x64 /path/to/server-x64 \
   --bundle-tools
 ```
 
-环境变量支持：`DEVICE_CENTER_PORT`、`DEVICE_CENTER_PUBLIC_DIR`、`DEVICE_CENTER_DATA_DIR`、`DEVICE_CENTER_TOOLS_DIR`、`DEVICE_CENTER_BUNDLED_BIN_DIRS`、`DEVICE_CENTER_ADB`、`DEVICE_CENTER_SCRCPY`。
+## 常见问题
 
-## 开发与检查
+| 现象 | 先检查 |
+| --- | --- |
+| 手机未显示或显示 unauthorized | 用 `adb devices -l` 确认连接，解锁手机并接受授权，检查线缆是否支持数据传输 |
+| AAB 能检查但无法安装 | 检查使用 base 清单。安装需要生成通用 APK，另需 Java、bundletool、unzip 和 `~/.android/debug.keystore`。调试签名可能无法覆盖正式版 |
+| 提审页缺少混淆比例 | 检查 AAB 是否包含 R8 构建统计。普通 APK 通常不含这份元数据，请进一步核对发布构建或 Play Console |
+| 双击启动脚本提示权限不足 | 在仓库根目录执行 `chmod +x start.command`，或直接用 Dart 启动 |
+| 桌面应用提示服务退出 | 核对芯片架构、系统版本与下载来源，查看 macOS 控制台中的服务日志。仅凭退出码无法确定原因 |
+
+## 开发与验证
+
+后端入口为 [bin/server.dart](bin/server.dart)，网页位于 [public](public/)，macOS 外壳位于 [macos/Sources](macos/Sources/)。服务端校验本机请求来源、上传大小和目标路径，通过受限命令调用设备工具。请勿将本地端口转发至公网。
 
 ```bash
 python3 scripts/check.py
-# 已安装 Playwright 和 Chromium 时，包含浏览器回归：
+# 已安装 Playwright 和 Chromium 时运行浏览器回归
 python3 scripts/check.py --browser
-# 可追加已生成的 APK/AAB 测试文件目录：
-python3 scripts/check.py --browser --fixtures /path/to/fixtures
-```
-
-检查脚本运行 Dart 分析、独立 Dart 测试（包含 `test/server_security_test.dart` 与 `test/macos_compatibility_test.dart`）、前端 JavaScript 语法检查和 Node 测试（包含 `test/frontend_fixes_test.cjs` 与 `test/webkit_compat_test.cjs`）；默认明确跳过浏览器与 SDK fixture 集成测试。测试使用模拟设备。
-可用 `DEVICE_CENTER_DART` 指定 Dart，`DEVICE_CENTER_PORT` 指定监听端口，`DEVICE_CENTER_PLAYWRIGHT` 指定 Playwright 模块路径，`DEVICE_CENTER_CHROMIUM` 指定已安装的 Chromium 可执行文件。浏览器测试拦截静态资源与 API，不连接真实设备。
-
-服务入口是 `bin/server.dart`，HTTP 路由、设备、应用、日志、文件和录屏
-按 `server_*.dart` 拆为同一 Dart library 的 part；独立的
-`runtime_paths.dart`、`process_runner.dart`、`uploads.dart`、`ios_install.dart`、`local_presets.dart`
-分别处理运行目录/工具与 Java 查找、进程、上传、iOS ZIP 安装生命周期及本机配置。
-
-前端 `core.js` 提供共享状态与请求管理，`device-tools.js`、`files.js`、
-`logs.js`、`app-data.js` 提供功能，`app.js` 负责页面初始化和导航。
-加载顺序由 `public/index.html` 固定。内存、偏好设置、文件目录、硬件查询、
-剪贴板、设备时间、快捷设备操作、充电常亮、崩溃恢复、日志快照和 Deep Link
-均绑定目标及请求版本，切换目标或再次读取时取消/丢弃旧响应，刷新设备也不会
-强行切离当前工具页；已开始的文件推送仍使用原批次的目标设备。
-
-普通命令超时会终止本次子进程，并返回退出码 124；这不表示已经执行的设备
-操作被回滚。文件上传按实际字节限制为 1 GiB，空闲 30 秒或总时长超过
-10 分钟会结束接收并清理临时文件。iOS ZIP 安装等待安装完成或失败后清理。
-
-## 本机快捷输入
-
-连接 Android 设备后，先在手机上点选目标输入框，再点击左侧「系统与文件」下方的一级菜单「ADB 输入」。
-在右侧填写单行文本，按回车或点击「发送」。回车只触发发送，不会在手机上按下回车。
-文本发送到当前选中设备的焦点输入框，无需选择应用。发送后请在手机上确认结果。
-
-英文、数字和空格可直接输入。中文和 Emoji 需要在手机上安装、启用并选中
-ADB Keyboard。请勿发送真实密码或验证码，输入内容可能出现在 ADB 命令参数中。
-
-输入文本后点击「保存为常用」，填写名称并保存到本机。点击「常用输入」中的条目只会填入文本，确认目标设备后再发送。
-
-「ADB 输入」中的「管理快捷输入」支持添加、编辑、删除分组及
-字段。敏感字段默认隐藏，选中后保持密码输入框，修改内容也不会自动取消
-敏感标记；发送结果不回显敏感文本。保存失败时保留编辑内容，取消时丢弃修改。
-
-配置保存在 `.device-center/local/quick-text.json`，新安装默认没有预设。
-此目录不通过静态资源提供，并已加入 `.gitignore`；macOS/Linux 上目录权限
-为 700、配置文件为 600。文件是本机明文配置，复制项目时不要包含该目录。
-本次升级已将原前端预设迁移至这个本机文件，前端源码不再包含预设值。
-
-分享项目请使用以下打包命令，它仅收集源码、测试和文档，排除本机配置、
-设备数据及工具二进制；接收者按下文安装所需工具：
-
-```bash
-python3 scripts/package.py /tmp/device-center-source.zip
-```
-
-打包命令不会覆盖已存在的 ZIP。
-
-## 在新电脑上运行
-
-`start.command` 需要保留 Unix 可执行权限。通过 Git、AirDrop、
-`tar.gz` 或 macOS 创建的 ZIP 传输时通常会保留该权限；通过微信、
-部分网盘、Windows/ExFAT 文件系统或某些解压工具传输时，权限可能丢失。
-
-如果 Finder 提示“无法执行，因为你没有正确的访问权限”，请在终端进入
-项目目录后执行：
-
-```bash
-chmod +x start.command
-```
-
-新电脑需要安装 Dart。Android 功能还需要 Android Platform Tools；iOS
-Simulator 功能需要完整 Xcode。可使用以下命令检查：
-
-```bash
-dart --version
-adb version
-xcrun simctl list devices --json
-xcrun devicectl list devices
-```
-
-如果项目通过 Git 分发，可在提交前记录脚本的可执行权限，避免其他电脑
-检出后再次丢失：
-
-```bash
-git update-index --chmod=+x start.command
-```
-
-## 已实现
-
-- Android、运行中的 iOS Simulator 与已配对 iOS 真机的统一设备发现、平台标识和能力控制
-- Android 真机与模拟器 scrcpy 独立窗口投屏和控制，支持画质预设、多设备会话与运行日志
-- ADB 可用性与已连接设备检测
-- Android 11+ 无线配对、连接、指定地址断开、mDNS 发现及 USB/无线目标切换
-- 真机/模拟器识别
-- 系统架构、CPU、内存、屏幕、电池命令
-- 命令文本、参数说明、兼容回退和原始输出
-- AVD 枚举、冷启动和关闭接口
-- 模拟器截图历史与 PNG 下载
-- Android 真机与模拟器公共 Download 目录的文件推送与下载，支持多选文件和整页拖拽
-- APK 安装（可覆盖已安装应用）
-- APK / AAB 拖拽解析、版本与签名对比、显式覆盖和降级确认
-- 一键问题现场 ZIP：截图、近期设备日志、设备属性、目标应用版本与内存、采集结果清单
-- 用户 APK 列表、启动、停止、清除数据与卸载
-- 最近 200 行起始的实时 Logcat、级别与关键词筛选
-- Deep Link 启动与本地最近链接记录
-- iOS Simulator 枚举、启动和关闭
-- Simulator App 列表、安装、启动、停止与卸载
-- iOS Unified Logging 实时日志
-- iOS Simulator Deep Link、截图、录屏与剪贴板
-- iOS 应用沙盒 `Documents`、`Library/Caches`、`tmp` 文件传输
-
-iOS Simulator 安装支持 Mac 本地 `.app` 目录，或上传包含单个 `.app` 的
-ZIP。普通 iPhone `.ipa` 不能安装到 Simulator。
-
-所有执行命令由服务端白名单生成，前端无法提交任意 Shell 命令；需要经由
-`adb shell` 传递的动态参数统一使用 POSIX 单引号转义。全部写操作 `/api/*`
-接口强制校验回环 `Host`、`Origin`、`Sec-Fetch-Site`，JSON `POST` 接口要求
-`Content-Type: application/json`；静态资源严格限制在 `public/` 目录内并拦截
-目录穿越和符号链接逃逸。
-
-## 顶部操作栏
-
-顶部持续显示当前位置、当前设备和目标应用；应用选择器已从内容区移至顶部，旁边可刷新应用列表。切换顶部设备时保留当前功能页，清空旧应用并读取新设备的应用列表，旧请求不会覆盖新目标。设备未连接时显示「连接设备」入口；窄窗口自动使用两行布局。
-
-## 侧栏导航
-
-页面统一使用深蓝灰底色、青绿色强调色，卡片、输入框和日志通过不同深浅分层。左侧使用深色两级菜单：应用调试、应用数据、设备操控、系统与文件各自展开对应工具，同一时间展开一组。二级菜单纵向排列，选中工具及所属一级菜单同步高亮；再次点击一级菜单可折叠，保留当前工作页面。USB / 无线连接、硬件检测和模拟器管理保留直接入口。
-
-## 权限与重置
-
-统一入口：「应用数据 → 权限与重置」。原 APK 管理中的测试环境重置和清除数据按钮，以及系统设置中的应用权限入口，均合并到此页。
-
-- **快捷设置**：页面顶部可一键打开当前应用的通知设置、应用详情，以及当前设备的 Google 广告 ID（GAID）设置；广告 ID 无需选择应用。点击「更多系统设置」可进入原有完整入口列表（定位、电池优化、开发者选项等）。
-- **应用权限**：读取当前 Android 用户、目标应用的运行时权限和授权状态，支持单项授权、撤销、重置申请；通知、照片与视频等权限按设备实际返回展示。
-- **重置权限申请**：对可调整的权限逐项撤销授权，并清除 `user-set` / `user-fixed` 标记，保留登录状态及本地数据。权限撤销可能终止应用进程，是否再次弹窗取决于 Android 版本、权限规则和应用逻辑。
-- **在设备上管理权限**：保留原有系统权限页面入口，适用于特殊权限、部分照片访问及厂商限制；操作后可刷新网页状态。
-- **清除数据并重启**：独立显示并再次确认，会永久删除本地数据。执行详情默认折叠，失败时展开。
-
-系统或策略固定权限、旧版应用权限保持只读；未识别或未返回的权限不开放修改。写入前重新读取权限并核对 Android 用户，命令显式绑定用户；写入后再次读取验证。批量操作逐项报告结果，不调用全设备 `reset-permissions`，权限操作与数据重置互斥。切换目标后不会把旧请求的结果显示在新应用下。应用列表读取失败时会清除旧目标，避免误操作。
-
-权限功能目前仅支持 Android。验证使用模拟设备，不修改真实手机状态：
-
-```bash
-dart analyze bin/app_permissions.dart bin/server.dart test/app_permissions_test.dart
-dart run test/app_permissions_test.dart
-dart run test/test_workflow_test.dart
-# 需要可用的 Playwright 与 Chromium；也可用 DEVICE_CENTER_PLAYWRIGHT 指定模块路径
-node --test test/app_permissions_ui_test.cjs
-```
-
-## 测试环境重置与复现记录
-
-在「应用数据 → 权限与重置」顶部选择目标应用，点击「清除数据并重启」，确认设备、包名和数据删除提示后依次停止应用、清除数据、重新启动。仅支持 Android 已安装的用户应用。失败会停止后续步骤并报告已执行结果；不会自动卸载，已删除的本地数据无法恢复，不清除云端数据，也不承诺重置所有系统权限。
-
-在「导出问题现场」点击「开始复现」，操作手机后点击「结束并导出 ZIP」。实时日志独立于网页 Logcat 订阅，绑定开始时的连接与应用，支持应用进程重启，起始边界精度 1 秒。最多记录 15 分钟 / 20 MiB；设备断开或达到上限时保留已收到的日志并标记原因。导出包含该段日志及导出时的截图、应用版本和内存；重试导出时重新采集截图/状态，日志时间段保持不变。单项失败在清单中标注。
-
-刷新页面不丢失复现记录；设备断开后可通过「已有复现记录」选择原记录并导出。导出后保留日志，可重试；开始新一轮前需丢弃旧记录。最多保留 4 台设备的记录，正常退出服务时清理。普通「采集并下载 ZIP」仍提供最近 2000 条日志的即时快照。
-
-验证：`dart run test/test_workflow_test.dart`（模拟 ADB，不清除真实应用数据）。
-
-## USB / 无线连接
-
-左侧「USB / 无线连接」支持 Android 11+ 官方无线调试。手机与电脑连接同一局域网，在手机「开发者选项 → 无线调试 → 使用配对码配对设备」中取得配对地址与 6 位码；配对后使用无线调试主页显示的连接地址连接。两种端口不同，重新开启无线调试后端口可能变化。配对码不保存，成功连接的地址保存在本机浏览器中，可一键重连；也可扫描 mDNS 自动发现地址。当前地址输入支持 IPv4 和主机名。
-
-USB 仍可直接使用：插入数据线并授权调试，刷新连接后选择「使用 USB」。同一设备在可读取硬件序列号时会合并展示 USB/无线选项；无法确认身份时保留独立条目。每次操作使用当前选中的连接，切换会停止旧日志订阅，已运行的传输和投屏保持原连接；需要时停止旧窗口并在新连接启动。断开按钮只断开指定无线地址，不改变 USB 调试或关闭 ADB 服务。当前会话中手动选定或断开后不会自动切换到其他设备；新打开页面时若上次保存的地址已离线，会自动回退选中当前在线设备。
-
-测试：`dart run test/wireless_adb_test.dart`、`node --check public/wireless.js`。
-
-## 安装包与问题现场
-
-在「应用调试 → APK 管理」选择 APK/AAB，或直接拖一个安装包到页面，先解析包名、版本号与签名，再确认安装。也可填写本地路径。手机已装版本变化后必须重新解析，降级需要显式勾选且仍可能被 Android 拒绝；签名不一致通常无法覆盖，不会自动卸载或清除应用数据。预览绑定目标设备，最长保留 30 分钟，最多 5 份，可手动清除。单文件上限 1 GiB。
-
-「应用调试 → 两份 APK 对比」无需连接设备。分别选择 A/B 两份 APK，或一次拖入两个 APK，可比较包名、版本、文件大小、最低/目标 SDK、原生库架构、签名证书，以及 B 相对 A 新增/移除的权限名称。差异项高亮显示，不同包名不作升级/降级判断。对比完成后服务端自动清理上传的文件，不保留安装令牌。
-
-APK 解析需要 Android SDK Build-Tools（aapt2、apksigner）。AAB 使用 Google bundletool 生成调试签名的通用 APK，需要 Java 和 `~/.android/debug.keystore`；可通过构建 Android 调试应用生成该签名。工具优先检测 `bundletool` 命令，也支持 `BUNDLETOOL_JAR` 环境变量，或项目 `.device-center/tools/bundletool.jar`。当前本机使用 Google 官方 1.18.3 JAR，下载地址：<https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar>，复用 Android Studio 自带 Java。
-
-AAB 转换适合本地测试：通用 APK 只包含允许融合的功能模块，不等同于 Play 动态交付，不支持完整验证 Play Asset Delivery。它使用本机调试签名，通常不能覆盖正式签名或 Google Play 签名的应用。此版本不提供上传发布密钥的功能。
-
-在「应用调试 → 导出问题现场」填写可选复现说明并导出 ZIP。顶部选择目标应用时包含应用版本与内存；未选择时只导出设备现场。ZIP 中的 `manifest.json` 记录设备、应用、时间、每项成功或失败状态，单项失败仍会输出其他结果。截图与日志并非原子快照，日志覆盖设备 main/system/crash 缓冲区最近 2000 条记录。当前这两项功能支持 Android，尚未验证 Windows。
-
-新增功能测试：
-
-```bash
-dart analyze bin/server.dart bin/android_artifacts.dart bin/incident_report.dart test/android_features_test.dart test/android_artifacts_integration_test.dart
-dart run test/android_features_test.dart
-# 有 Android SDK / 调试签名 / bundletool 时生成隔离测试 APK/AAB：
+# 生成用于安装流程集成测试的样包，再传入命令输出的目录
 dart run test/android_features_test.dart --fixtures
-# 将上一条打印的 FIXTURES 目录传入（模拟 ADB，不操作真实手机）：
-dart run test/android_artifacts_integration_test.dart /path/to/fixtures
-node --check public/android-tools.js
-node --test test/apk_comparison_test.cjs
+python3 scripts/check.py --fixtures /path/to/fixtures
 ```
 
-## 屏幕投屏
-
-Mac 需使用 scrcpy 2.0 或更新版本。服务按顺序检测 `DEVICE_CENTER_SCRCPY`、应用托管/内置目录（如 `~/Library/Application Support/Device Center/tools/scrcpy` 或 `.app/Contents/Resources/tools/scrcpy-<arch>`）、`PATH`、`/opt/homebrew/bin`、`/usr/local/bin`，并自动配置同目录 `scrcpy-server` 路径及复用当前 ADB 工具。
-
-未安装或检测到损坏动态库（例如 Intel Mac 上旧版 Homebrew 依赖失效）时，投屏页面提供「安装 scrcpy」按钮，自动从 Genymobile/scrcpy 官方 Releases 下载对应架构（`arm64` / `x86_64`）的独立预编译包并校验 SHA-256，无需安装 Homebrew。安装完成后自动检测，失败可重试或通过官方发布页手动下载；正常退出本地服务会取消未完成的安装并清理活跃的投屏、录屏及复现记录。
-
-选择在线 Android 设备，进入「设备操控 → 屏幕投屏」，点击「启动投屏」。画面显示在独立窗口中。支持流畅、均衡、清晰和自定义画质，默认均衡、允许控制、不传输声音、不修改手机屏幕状态。声音转发要求 Android 11+；仅观看模式不能开启保持唤醒或关闭实体屏幕。
-
-每台设备最多一个本项目管理的窗口。切换设备、刷新或关闭网页不会结束投屏；关闭投屏窗口、点击停止或正常退出本地服务会结束相应会话。断线或编码失败后可展开运行日志排查，重连后手动启动。服务异常崩溃或被强制结束时可能需手动关闭遗留窗口。
-
-中文输入建议使用 scrcpy 的剪贴板粘贴，部分安全输入框不支持；能投屏却不能操作时，请检查厂商的「USB 调试（安全设置）」。iOS 不支持 scrcpy，不显示该入口。无线连接需先通过 ADB 配对并连接。
-
-### 验证
-
-```bash
-dart analyze bin/server.dart bin/scrcpy.dart test/scrcpy_test.dart
-dart run test/scrcpy_test.dart
-dart run test/scrcpy_installer_test.dart
-node --check public/app.js
-node --check public/scrcpy.js
-node --test test/file_push_test.cjs
-```
-
-投屏自动化测试使用临时模拟进程，覆盖启动、重复启动、关闭、多设备隔离、取消启动、失败日志、参数校验和服务清理；不操作真实手机。
-
-选择左侧 Android 设备后，进入「系统与文件 → 文件推送与下载」，选择一个或多个文件，再点击「推送到设备」；也可以将文件拖到页面任意位置直接推送。默认保存至公共下载目录 `/sdcard/Download`，同名文件会覆盖，单文件最大 1 GiB。传输面板可修改目标目录，逐个显示推送结果；传输过程中切换设备不会改变当前批次的目标。不支持直接拖入文件夹，可先压缩后推送。
-
-文件传输允许访问 Android 真机与模拟器共享外部存储的 `/sdcard` 与
-`/storage/emulated/0`，但不允许读取或写入 `/data`、`/system` 等系统路径。
-
-iOS Simulator 文件传输必须先选择目标应用，并且只允许访问该应用沙盒中的
-`Documents`、`Library/Caches` 和 `tmp`。iOS 真机第一阶段支持设备发现、连接状态和基本信息展示；其他操作保持关闭，避免误用 Simulator 或 Android 命令。
-
-## 工作台功能
-
-- 前台每 5 秒自动识别设备插拔，重新显示窗口时立即检查。断开后保留原设备选择，避免误操作其他设备。
-- 应用调试 → 当前页面 Activity 可读取前台包名、类名和组件。
-- 应用调试 → 应用详情与提取，选择目标应用查看版本、SDK 与安装信息。只提取有权备份的第三方应用，拆分包需逐个下载，不含用户数据。
-- 系统与文件 → 文件管理器可浏览、筛选、上传、下载、重命名和删除共享存储文件，也可新建和删除空目录。
-- 系统与文件 → ADB 端口转发支持 TCP forward / reverse，填写监听端口、目标端口后添加，使用结束请移除。
-- 设备操控 → 系统参数快捷调节可修改三类动画、字体比例、触摸显示与休眠时间。更改会持续生效，部分厂商限制写入。
-- 系统与文件 → Wi-Fi 与网络诊断显示 SSID、信号、地址与网关。主动检测会访问 1.1.1.1 和 example.com，ICMP 受限时可能无回应。
-- 点击左侧搜索功能或按 ⌘ K / Ctrl K，输入关键词后用方向键和回车打开功能，Esc 关闭。
-- 开发者工具箱支持 JSON 排版与压缩、URL 和 UTF-8 Base64 双向转换、日期与时间戳互转。数据只在当前窗口处理。
-- 应用设置中心可修改设备识别间隔、启用紧凑侧栏或减少动效，保存到当前客户端，也可恢复默认设置。
-- 应用数据 → 实时性能监测提供 CPU、内存、电池温度和电量曲线，支持暂停、导出 CSV。离开页面停止采样。
-- 应用调试 → 自动化测试，在截图上点击、长按、滑动，或添加导航键和等待。脚本仅当前窗口内按设备保留，确认后实际执行，可停止后续步骤。
-- 应用调试 → UI 布局检查器可搜索可访问节点、在截图上点选并复制控件属性。动态界面的截图与布局可能有时间差。
-- 在截图历史点击「标注与对比」，可用画笔或矩形标注、撤销、与同尺寸截图滑动对比，导出当前画面为 PNG，不改动原图。
-- 我的设备 → 设备别名与收藏，按连接序列号在本地保存别名与收藏，收藏置顶，离线时也能重置。无线地址变化会视为新连接。
+如需指定测试环境，可设置 `DEVICE_CENTER_PLAYWRIGHT` 和 `DEVICE_CENTER_CHROMIUM`。分享源码时用 `python3 scripts/package.py /tmp/device-center-source.zip`，避免带入本机预设、日志与工具二进制。
