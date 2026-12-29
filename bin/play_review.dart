@@ -21,8 +21,19 @@ Future<Map<String, Object?>> reviewUpload(HttpRequest request) async {
   try {
     dir = await Directory.systemTemp.createTemp('play-review-');
     final file = File('${dir.path}/source.${aab ? 'aab' : 'apk'}');
-    await writeUpload(request, file, contentLength: request.contentLength);
-    return await reviewPackage(file, aab);
+    final size =
+        int.tryParse(request.headers.value('x-idsig-size') ?? '0') ?? -1;
+    if (size < 0 || size > 16 << 20 || (aab && size > 0))
+      throw ArgumentError('仅 APK 支持最多 16 MiB 的 idsig');
+    final sidecar = size == 0 ? null : File('${file.path}.idsig');
+    await writeUpload(
+      sidecar == null ? request : splitUpload(request, sidecar, size),
+      file,
+      contentLength: request.contentLength < 0
+          ? -1
+          : request.contentLength - size,
+    );
+    return await reviewPackage(file, aab, sidecar: sidecar);
   } finally {
     _busy = false;
     if (dir != null) await dir.delete(recursive: true);
@@ -177,7 +188,11 @@ Map<String, int> reviewMapping(String mapping) {
   return {'mapped': mapped, 'renamed': renamed};
 }
 
-Future<Map<String, Object?>> reviewPackage(File file, bool aab) async {
+Future<Map<String, Object?>> reviewPackage(
+  File file,
+  bool aab, {
+  File? sidecar,
+}) async {
   final unzip = await artifactExecutable('unzip');
   if (unzip == null) throw StateError('需要 unzip');
   final lines = utf8.decode(
@@ -303,6 +318,7 @@ Future<Map<String, Object?>> reviewPackage(File file, bool aab) async {
       warnings.add("原生库检查不完整");
     }
   }
+  result['signing'] = await signingReport(file, aab, sidecar);
   result['sdks'] = inventory.report;
   if (entries != null)
     result['sizes'] = packageSizes(entries, await file.length());
@@ -472,4 +488,115 @@ Map<String, Object> packageSizes(List<PackageEntry> entries, int fileSize) {
   }
 
   return {'file': fileSize, 'packed': group(true), 'size': group(false)};
+}
+
+Map<String, String> apkSchemes(String output, bool sidecar) {
+  final schemes = {
+    for (final version in ['1', '2', '3', '3.1', '4']) 'V$version': '未验证',
+  };
+  for (final m in RegExp(
+    r'Verified using v(\d+(?:\.\d+)?) scheme [^\n]*: (true|false)',
+  ).allMatches(output)) {
+    schemes['V' + m[1]!] = m[2] == 'true' ? '验证通过' : '未通过或未使用';
+  }
+  if (!sidecar) schemes['V4'] = '未提供 .idsig';
+  return schemes;
+}
+
+Future<Map<String, Object>> signingReport(
+  File file,
+  bool aab,
+  File? sidecar,
+) async {
+  final certs = <Map<String, String>>[];
+  final report = <String, Object>{'certificates': certs};
+  Future<void> readCert(List<String> args) async {
+    final tool = await artifactExecutable('keytool');
+    if (tool == null) throw StateError('找不到 JDK keytool');
+    final r = await artifactRun(tool, [
+      '-J-Duser.language=en',
+      '-J-Duser.country=US',
+      '-J-Duser.timezone=UTC',
+      '-printcert',
+      ...args,
+    ]);
+    if (r.exitCode != 0) throw StateError('无法读取证书');
+    for (final block in r.stdout.toString().split(
+      RegExp(r'(?=^Owner: )', multiLine: true),
+    )) {
+      if (!block.startsWith('Owner: ')) continue;
+      String field(String label) =>
+          RegExp(
+            '^\\s*' + label + r':\s*(.+)$',
+            multiLine: true,
+          ).firstMatch(block)?[1]?.trim() ??
+          '未知';
+      certs.add({
+        '主体': field('Owner'),
+        '有效期': field('Valid from'),
+        'SHA-1': field('SHA1'),
+        'SHA-256': field('SHA256'),
+      });
+    }
+  }
+
+  try {
+    if (aab) {
+      await readCert(['-jarfile', file.path]);
+      report['status'] = certs.isEmpty
+          ? '未读取到 JAR 签名'
+          : 'AAB 上传证书 · APK V1–V4 不适用';
+    } else {
+      final tool = await androidBuildTool('apksigner');
+      final result = await artifactRun(tool, [
+        'verify',
+        '--verbose',
+        '--print-certs',
+        '--print-certs-pem',
+        if (sidecar != null) ...['--v4-signature-file', sidecar.path],
+        file.path,
+      ]);
+      final output = result.stdout.toString();
+      report['schemes'] = apkSchemes(output, sidecar != null);
+      report['status'] = result.exitCode == 0
+          ? 'APK 验签通过'
+          : '验签失败或工具不支持，请核对签名文件和 Build-Tools 版本';
+      final temp = await Directory.systemTemp.createTemp('review-cert-');
+      try {
+        for (final m in RegExp(
+          r'-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----',
+        ).allMatches(output).take(8)) {
+          final pem = File('${temp.path}/cert.pem');
+          await pem.writeAsString(m[0]!);
+          await readCert(['-file', pem.path]);
+        }
+      } finally {
+        await temp.delete(recursive: true);
+      }
+    }
+  } catch (e) {
+    report['status'] = '${report["status"] ?? "签名未验证"} · $e';
+  }
+  return report;
+}
+
+Stream<List<int>> splitUpload(
+  HttpRequest request,
+  File sidecar,
+  int remaining,
+) async* {
+  final sink = sidecar.openWrite();
+  try {
+    await for (final bytes in request) {
+      final n = remaining < bytes.length ? remaining : bytes.length;
+      if (n > 0) {
+        sink.add(bytes.sublist(0, n));
+        remaining -= n;
+      }
+      if (n < bytes.length) yield bytes.sublist(n);
+    }
+    if (remaining != 0) throw ArgumentError('签名文件不完整');
+  } finally {
+    await sink.close();
+  }
 }

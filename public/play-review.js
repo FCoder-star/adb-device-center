@@ -7,6 +7,7 @@ $('#app-debug-panel').insertAdjacentHTML('beforeend', `
       <select id="review-category" aria-label="应用分类"><option value="10">普通应用</option><option value="50">游戏</option></select>
       <select id="review-platform" aria-label="发布平台"><option value="36">手机 / 平板</option><option value="35">Wear OS / Automotive OS</option><option value="34">Android TV / XR</option></select>
     </div>
+    <label id="review-v4" hidden>追加 V4 签名复验当前 APK <input type="file" accept=".idsig"></label>
     <p role="status" id="review-status"></p>
     <div id="review-results" class="bench-body"></div>
     <p class="description">规则快照 · 2026 年 12 月。2027 年 2 月 15 日起，普通应用 DEX 超过 10 MB、游戏超过 50 MB 时，各可用指标至少 25%。本地结果仅供自查，最终以 Play Console 为准。</p>
@@ -14,10 +15,19 @@ $('#app-debug-panel').insertAdjacentHTML('beforeend', `
 const reviewFile = $('#review-file');
 let reviewData = null;
 let reviewBusy = false;
-async function reviewPlayFiles(files) {
+const v4Input = $('#review-v4 input');
+let lastApk;
+v4Input.onchange = () => {
+  const sig = v4Input.files[0];
+  if (sig && lastApk) reviewPlayFiles([lastApk],sig);
+  v4Input.value = '';
+};
+async function reviewPlayFiles(files, sig = null) {
   if (reviewBusy) return;
   const file = files[0];
   const status = $('#review-status');
+  lastApk = null;
+  $('#review-v4').hidden = true;
   reviewData = null;
   $('#review-export').disabled = true;
   $('#review-results').replaceChildren();
@@ -25,10 +35,12 @@ async function reviewPlayFiles(files) {
     status.textContent = '请选择一个不超过 1 GiB 的非空 APK 或 AAB';
     return;
   }
+  if (sig && (!sig.size || sig.size > 16*1024*1024)) { status.textContent = '签名文件应在 16 MiB 以内且非空，请重新选择 APK'; return; }
   reviewBusy = reviewFile.disabled = true;
   status.textContent = '正在检查清单、R8 元数据与 DEX 文件…';
   try {
-    const data = await api('/api/packages/play-review', {method:'POST',headers:{'X-File-Name':encodeURIComponent(file.name)},body:file});
+    const data = await api('/api/packages/play-review', {method:'POST',headers:{'X-File-Name':encodeURIComponent(file.name),'X-Idsig-Size':String(sig?.size || 0)},body:sig ? new Blob([sig,file]) : file});
+    if (/\.apk$/i.test(file.name)) { lastApk = file; $('#review-v4').hidden = false; }
     reviewData = {...data,filename:file.name};
     renderPlayReview();
     status.textContent = [file.name,...data.warnings].join(' · ');
@@ -162,5 +174,13 @@ function renderPackageChecks(results, data) {
       chart.append('最大文件 Top 10 · 总大小 '+bytes(total),list);
     };
     select.onchange();
+  }
+  if (data.signing) {
+    const s = data.signing;
+    const lines = Object.entries(s.schemes || {}).map(([key,value]) => [key,value,'APK 签名方案']);
+    (s.certificates || []).forEach((cert,i) => {
+      for (const [label,value] of Object.entries(cert)) lines.push(['证书 '+(i+1)+' · '+label,value,'']);
+    });
+    section('签名证书',s.status,lines);
   }
 }

@@ -12,6 +12,14 @@ void check(bool value, String label) {
 }
 
 Future<void> main(List<String> args) async {
+  check(
+    apkSchemes(
+          'Verified using v3.1 scheme (APK): true\nVerified using v4 scheme (APK): false',
+          false,
+        )['V4'] ==
+        '未提供 .idsig',
+    'V4 requires sidecar',
+  );
   final sizes = packageSizes([
     PackageEntry('base/res/icon.png', 8, 30, 50, 0),
     PackageEntry('classes.dex', 8, 70, 120, 0),
