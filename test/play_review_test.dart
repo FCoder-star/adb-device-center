@@ -12,6 +12,25 @@ void check(bool value, String label) {
 }
 
 Future<void> main(List<String> args) async {
+  final flags =
+      reviewManifest(
+            '<manifest><uses-sdk android:targetSdkVersion="36"/><application android:debuggable="true" android:allowBackup="false" android:networkSecurityConfig="@xml/network"/></manifest>',
+            true,
+          )['manifest']
+          as List;
+  check(
+    flags[0]['review'] == true &&
+        flags[1]['review'] == false &&
+        flags[2]['review'] == true,
+    'manifest flags and network precedence',
+  );
+  final defaults =
+      reviewManifest(
+            'E: uses-sdk (line=1)\n A: android:targetSdkVersion(0x01010270)=27\n E: application (line=2)',
+            false,
+          )['manifest']
+          as List;
+  check(defaults[2]['value'] == '默认 true', 'legacy cleartext default');
   check(
     apkSchemes(
           'Verified using v3.1 scheme (APK): true\nVerified using v4 scheme (APK): false',

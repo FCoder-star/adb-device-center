@@ -162,3 +162,20 @@ test('Play review distinguishes absent R8 scores and ignores short names for com
   await p.selectOption('#review-category','50');
   assert.doesNotMatch(await results.innerText(),/低于 25%/);
 });
+test('Play review displays six package checks and changes size basis', async t => {
+  const data = {warnings:[],dexCount:1,dexBytes:1024,native:[{name:'libdemo.so',alignment:4096,zip:'未对齐'}],
+    permissions:[{name:'CAMERA',category:'相机',advice:'按需申请'}],sdks:[{name:'Firebase',source:'DEX'}],
+    sizes:{file:150,packed:{groups:{图片:100,其他:50},total:150,largest:[]},size:{groups:{图片:300},total:300,largest:[]}},
+    signing:{status:'APK 验签通过',schemes:{V4:'未提供 .idsig'}},manifest:[{key:'debuggable',value:'true',review:true,note:'检查'}]};
+  const p=await setup(t,{'/api/packages/play-review':data});
+  await p.click('#show-app-debug');
+  await p.click('[data-side-app-tab=play-review]');
+  await p.setInputFiles('#review-file',{name:'sample.apk',mimeType:'application/octet-stream',buffer:Buffer.from('fixture')});
+  await p.waitForSelector('#review-results details');
+  const groups=p.locator('#review-results details');
+  assert.equal(await groups.count(),6);
+  await p.getByText(/^包体积分析/).click();
+  await p.selectOption('[aria-label=体积统计方式]','size');
+  assert.match(await groups.nth(3).innerText(),/300 B/);
+  assert.match(await groups.last().textContent(),/debuggable/);
+});

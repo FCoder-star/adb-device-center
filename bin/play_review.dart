@@ -75,6 +75,7 @@ Map<String, Object?> reviewManifest(String text, bool aab) {
   String? target, pkg;
   final versions = <String>{};
   final permissions = <Map<String, String>>[];
+  Map<String, String?>? application;
   bool billing = false;
   for (final node in nodes) {
     final tag = RegExp(r'^<?([\w-]+)').firstMatch(node)?[1];
@@ -87,6 +88,18 @@ Map<String, Object?> reviewManifest(String text, bool aab) {
       );
       if (p != null) permissions.add(p);
     }
+    if (tag == 'application')
+      application = {
+        for (final key in [
+          'debuggable',
+          'allowBackup',
+          'usesCleartextTraffic',
+          'networkSecurityConfig',
+          'fullBackupContent',
+          'dataExtractionRules',
+        ])
+          key: attr(node, key),
+      };
     if (tag == 'manifest') pkg = attr(node, 'package');
     if (tag == 'uses-sdk') target = attr(node, 'targetSdkVersion');
     if (tag == 'uses-permission' &&
@@ -104,6 +117,7 @@ Map<String, Object?> reviewManifest(String text, bool aab) {
     'billing': versions.toList(),
     'permission': billing,
     'permissions': permissions,
+    if (application != null) 'manifest': manifestReview(application, target),
   };
 }
 
@@ -599,4 +613,57 @@ Stream<List<int>> splitUpload(
   } finally {
     await sink.close();
   }
+}
+
+List<Map<String, Object>> manifestReview(
+  Map<String, String?> attrs,
+  String? target,
+) {
+  final sdk = int.tryParse(target ?? '');
+  final rows = <Map<String, Object>>[];
+  void flag(String key, bool? fallback, String note, {bool override = false}) {
+    final raw = attrs[key];
+    final value = switch (raw?.toLowerCase()) {
+      null => fallback,
+      'true' || '0xffffffff' || '1' => true,
+      'false' || '0x0' || '0' => false,
+      _ => null,
+    };
+    rows.add({
+      'key': key,
+      'value': raw ?? (value == null ? '未声明' : '默认 $value'),
+      'review': override || value != false,
+      'note': override
+          ? 'Android 7.0+ 由 networkSecurityConfig 控制，请检查域名和基础规则'
+          : value == null
+          ? '请解析资源或核对目标 API'
+          : value
+          ? note
+          : '已关闭',
+    });
+  }
+
+  flag('debuggable', false, '发布构建建议关闭调试');
+  flag('allowBackup', true, '检查备份排除规则，避免敏感数据随备份或设备迁移传输');
+  flag(
+    'usesCleartextTraffic',
+    sdk == null ? null : sdk < 28,
+    '建议使用 HTTPS 并限制明文流量',
+    override: attrs['networkSecurityConfig'] != null,
+  );
+  for (final key in [
+    'networkSecurityConfig',
+    'fullBackupContent',
+    'dataExtractionRules',
+  ]) {
+    final ref = attrs[key];
+    if (ref != null)
+      rows.add({
+        'key': key,
+        'value': ref,
+        'review': true,
+        'note': key == 'networkSecurityConfig' ? '检查明文例外及信任配置' : '核对备份和设备迁移范围',
+      });
+  }
+  return rows;
 }

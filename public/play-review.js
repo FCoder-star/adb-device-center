@@ -183,4 +183,8 @@ function renderPackageChecks(results, data) {
     });
     section('签名证书',s.status,lines);
   }
+  if (data.manifest) {
+    section('Manifest 配置',data.manifest.filter(m => m.review).length + ' 项需复核',
+      data.manifest.map(m => [m.key,m.value,(m.review ? '⚠ ' : '')+m.note]));
+  }
 }
