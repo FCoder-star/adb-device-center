@@ -1,3 +1,5 @@
+import 'package_archive.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -195,6 +197,12 @@ Future<Map<String, Object?>> reviewPackage(File file, bool aab) async {
   }
   if (!hasManifest) throw FormatException('找不到对应格式的 AndroidManifest.xml');
   final warnings = <String>[];
+  List<PackageEntry>? entries;
+  try {
+    entries = await packageEntries(file);
+  } catch (_) {
+    warnings.add('ZIP 目录无法分析');
+  }
   final size = dex.values.fold<int>(0, (a, b) => a + b);
   final result = <String, Object?>{
     'dexBytes': size,
@@ -259,6 +267,13 @@ Future<Map<String, Object?>> reviewPackage(File file, bool aab) async {
       result.addAll({'classes': total, 'short': short});
     } catch (_) {
       warnings.add('部分 DEX 不支持或过大，已跳过短类名统计');
+    }
+  }
+  if (entries != null) {
+    try {
+      result["native"] = await nativeReport(file, entries, aab);
+    } catch (_) {
+      warnings.add("原生库检查不完整");
     }
   }
   return result;

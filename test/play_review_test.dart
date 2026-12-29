@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import '../bin/package_archive.dart';
+
 import 'dart:io';
 
 import '../bin/play_review.dart';
@@ -8,6 +12,18 @@ void check(bool value, String label) {
 }
 
 Future<void> main(List<String> args) async {
+  final elf = ByteData(120)
+    ..setUint32(0, 0x7f454c46)
+    ..setUint8(4, 2)
+    ..setUint8(5, 1)
+    ..setUint64(32, 64, Endian.little)
+    ..setUint16(54, 56, Endian.little)
+    ..setUint16(56, 1, Endian.little)
+    ..setUint32(64, 1, Endian.little);
+  for (final n in [4096, 16384]) {
+    elf.setUint64(112, n, Endian.little);
+    check(elfAlignment(elf.buffer.asUint8List()) == n, "ELF alignment $n");
+  }
   final mapped = reviewMapping(
     '# comment\nfoo.Bar -> a.b:\n    int x -> a\nfoo.Baz -> foo.Baz:\n',
   );

@@ -2013,3 +2013,7 @@ body {
 .bench-list { max-height:58vh; overflow:auto; overflow-wrap:anywhere; }
 .bench-list button { display:block; width:100%; text-align:left; white-space:normal; margin-bottom:5px; }
 .shot-editor { width:min(1040px,94vw); max-height:94vh; } .shot-editor canvas { cursor:crosshair; max-height:68vh; } .shot-editor input[type=color] { width:44px; padding:3px; }
+.review-group { border:1px solid var(--line); border-radius:14px; padding:14px; background:#ffffff04; }
+.review-group summary { color:var(--accent); cursor:pointer; font-size:14px; }
+.review-group .bench-row { margin-top:10px; font-size:13px; }
+.review-group small { overflow-wrap:anywhere; max-width:100%; }

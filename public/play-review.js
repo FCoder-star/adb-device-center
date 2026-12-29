@@ -74,6 +74,7 @@ function renderPlayReview() {
   }
   if (data.mapped) row('映射表改名率', (100*data.renamed/data.mapped).toFixed(1)+'% · '+data.renamed+'/'+data.mapped,'proguard.map 中全限定类名改变的比例，含包名变化');
   if (data.classes) row('短类名占比', (100*data.short/data.classes).toFixed(1)+'% · '+data.short+'/'+data.classes,'辅助统计，不参与政策判断');
+  renderPackageChecks(results, data);
   const hint = document.createElement('p');
   hint.className = 'description';
   hint.textContent = '混淆、优化、缩减比例按 R8 stats 中对应受限百分比的补数计算。短类名仅统计 DEX 定义中末段为 1–2 个英文字母的类，包含第三方库。结算版本取自清单 com.google.android.play.billingclient.version 声明，无法验证实际依赖。';
@@ -91,3 +92,27 @@ $('[data-side-app-tab="play-review"]').onclick = () => {
   $('#app-debug-device').textContent = '本地分析 · 无需设备';
   selectAppTab('play-review');
 };
+
+function renderPackageChecks(results, data) {
+  function section(title, summary, lines) {
+    const details = document.createElement('details');
+    details.className = 'review-group';
+    const header = document.createElement('summary');
+    header.textContent = title + '　' + summary;
+    details.append(header);
+    for (const [name,value,advice] of lines) {
+      const item = document.createElement('div');
+      item.className = 'bench-row';
+      item.innerHTML = `<code>${escapeHtml(name)}</code><b>${escapeHtml(value)}</b><small>${escapeHtml(advice)}</small>`;
+      details.append(item);
+    }
+    results.append(details);
+    return details;
+  }
+  if (data.native) {
+    const issues = data.native.filter(n => n.alignment == null || n.alignment < 16384 || ['未知','未对齐'].includes(n.zip));
+    section('16 KB 页面兼容性',data.native.length ? `${data.native.length} 个 SO · ${issues.length} 个需排查` : '未发现 SO',
+      data.native.map(n => [n.name,n.alignment == null ? 'ELF 未知' : n.alignment >= 16384 ? 'ELF 已对齐' : 'ELF 不兼容',
+        (n.alignment ? '最小 LOAD 对齐 ' + n.alignment + ' B · ' : '') + 'ZIP ' + n.zip]));
+  }
+}
