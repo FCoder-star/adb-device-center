@@ -1,6 +1,7 @@
 // Keep the active workspace entry and its breadcrumb in sync.
 function markWorkspaceNav(target) {
-  ['#show-device-home', '#show-app-debug', '#show-app-data', '#show-device-controls', '#show-system-files', '#show-emulators', '#show-connections'].forEach((selector) => $(selector).classList.toggle('active', selector === target));
+  ['#show-device-home', '#show-app-debug', '#show-app-data', '#show-device-controls', '#show-system-files', '#show-adb-input', '#show-emulators', '#show-connections'].forEach((selector) => $(selector).classList.toggle('active', selector === target));
+  $('#show-adb-input').setAttribute('aria-current', target === '#show-adb-input' ? 'page' : 'false');
   setTopbarBreadcrumb($(target).title || $(target).textContent.trim());
 }
 
@@ -20,7 +21,6 @@ function syncGlobalTargets() {
     renderLogPackageOptions();
     $('#app-target-package').disabled = true;
   }
-  $('#adb-toggle').classList.toggle('hidden', selectedDevice()?.state !== 'device' || isIosDevice() || !hasCapability('inputText'));
   const deviceSelect = $('#global-device');
   const online = state.devices.filter((device) => device.state === 'device');
   deviceSelect.innerHTML = '<option value="">选择设备</option>' + state.devices.map((device) => {
@@ -316,7 +316,7 @@ async function showAppDebug() {
 }
 
 function selectAppTab(tab) {
-  if (['scrcpy', 'incident', 'permissions'].includes(tab) && isIosDevice()) tab = 'apps';
+  if (['scrcpy', 'incident', 'permissions', 'text-input'].includes(tab) && isIosDevice()) tab = 'apps';
   const capability = { apps: 'apps', logcat: 'logs', deeplink: 'deepLink', memory: 'hardwareInspection', preferences: 'hardwareInspection', 'text-input': 'inputText', media: 'screenshot', files: isIosDevice() ? 'sandboxFiles' : 'sharedFiles', settings: 'settings', clipboard: 'clipboard', recording: 'screenRecording', 'device-time': 'settings', 'device-actions': 'quickActions' }[tab];
   if (capability && !hasCapability(capability)) tab = 'apps';
   document.querySelectorAll('.app-tab').forEach((button) => button.classList.toggle('active', button.dataset.appTab === tab));
@@ -327,6 +327,7 @@ function selectAppTab(tab) {
   });
   ['apps', 'logcat', 'deeplink', 'memory', 'preferences', 'text-input', 'media', 'files', 'settings', 'clipboard', 'recording', 'device-time', 'device-actions', 'scrcpy', 'incident', 'package-compare', 'wireless', 'permissions'].forEach((name) => $(`#app-tab-${name}`).classList.toggle('hidden', name !== tab));
   openSidebarForTab(tab);
+  if (tab === 'text-input') $('#device-input-text').focus();
   if (tab === 'incident') { updateIncidentTarget(); refreshReproduction(); }
   if (tab === 'scrcpy') refreshScrcpy(true);
   if (tab === 'apps' && state.appsSerial !== state.selectedSerial && !state.appsLoading) loadApps();
@@ -474,7 +475,7 @@ document.addEventListener('keydown', (event) => {
 const sidebarGroups = [
   { id: 'debug', button: 'show-app-debug', menu: 'app-debug-menu', label: '应用调试', icon: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01M8 13l-2 2 2 2m8-4 2 2-2 2m-3-5-2 6"/>', items: [['apps', 'APK 管理'], ['package-compare', '两份 APK 对比'], ['incident', '导出问题现场'], ['logcat', '实时 Logcat'], ['deeplink', 'Deep Link']] },
   { id: 'data', button: 'show-app-data', menu: 'app-data-menu', label: '应用数据', icon: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/>', items: [['memory', '内存 PSS/RSS'], ['preferences', 'SharedPreferences'], ['permissions', '权限与重置']] },
-  { id: 'controls', button: 'show-device-controls', menu: 'device-controls-menu', label: '设备操控', icon: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 9h4m-2-2v4m7-2h.01m2 3h.01"/>', items: [['scrcpy', '屏幕投屏'], ['text-input', '文本输入'], ['clipboard', '剪贴板'], ['media', '截图'], ['recording', '屏幕录制'], ['device-actions', '快捷设备操作']] },
+  { id: 'controls', button: 'show-device-controls', menu: 'device-controls-menu', label: '设备操控', icon: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 9h4m-2-2v4m7-2h.01m2 3h.01"/>', items: [['scrcpy', '屏幕投屏'], ['clipboard', '剪贴板'], ['media', '截图'], ['recording', '屏幕录制'], ['device-actions', '快捷设备操作']] },
   { id: 'system', button: 'show-system-files', menu: 'system-files-menu', label: '系统与文件', icon: '<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M3 10h18"/>', items: [['files', '文件推送与下载'], ['device-time', '设备时间'], ['settings', '系统设置']] },
 ];
 function sidebarIcon(paths) { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`; }
@@ -483,7 +484,7 @@ for (const group of sidebarGroups) {
     $('#show-app-debug').closest('.app-debug-nav').classList.add('sidebar-group');
     $('#show-app-debug').closest('.app-debug-nav').dataset.sidebarGroup = group.id;
   } else {
-    $('.sidebar').insertAdjacentHTML('beforeend', `<div class="sidebar-group" data-sidebar-group="${group.id}"><button type="button" class="emulator-link" id="${group.button}"></button><nav id="${group.menu}" class="app-debug-menu hidden"></nav></div>`);
+    $('#show-adb-input').insertAdjacentHTML('beforebegin', `<div class="sidebar-group" data-sidebar-group="${group.id}"><button type="button" class="emulator-link" id="${group.button}"></button><nav id="${group.menu}" class="app-debug-menu hidden"></nav></div>`);
   }
   if (group.id === 'controls') {
     $(`#${group.button}`).parentElement.insertAdjacentHTML('beforebegin', '<div id="device-tools-label" class="side-label side-gap">设备工具</div>');
@@ -507,6 +508,13 @@ function collapseSidebarGroups() {
   document.querySelectorAll('.sidebar-group > button').forEach((button) => button.setAttribute('aria-expanded', 'false'));
 }
 function openSidebarForTab(tab) {
+  if (tab === 'text-input') {
+    collapseSidebarGroups();
+    markWorkspaceNav('#show-adb-input');
+    $('#app-debug-panel h1').textContent = 'ADB 输入';
+    $('#app-debug-panel .eyebrow').textContent = 'ADB INPUT';
+    return;
+  }
   const group = sidebarGroups.find((item) => item.items.some(([name]) => name === tab));
   if (!group) return;
   collapseSidebarGroups();
@@ -539,6 +547,10 @@ function applyDeviceCapabilities() {
   const mapping = { apps: 'apps', logcat: 'logs', deeplink: 'deepLink', memory: 'hardwareInspection', preferences: 'hardwareInspection', 'text-input': 'inputText', clipboard: 'clipboard', media: 'screenshot', recording: 'screenRecording', 'device-actions': 'quickActions', files: isIosDevice() ? 'sandboxFiles' : 'sharedFiles', 'device-time': 'settings', settings: 'settings' };
   document.querySelectorAll('[data-side-app-tab]').forEach((button) => {
     if (['scrcpy', 'incident', 'permissions'].includes(button.dataset.sideAppTab)) return;
+    if (button.dataset.sideAppTab === 'text-input') {
+      button.classList.toggle('hidden', isIosDevice() || !hasCapability('inputText'));
+      return;
+    }
     const capability = mapping[button.dataset.sideAppTab];
     button.classList.toggle('hidden', Boolean(capability) && capabilities[capability] === false);
   });
@@ -561,8 +573,8 @@ function applyDeviceCapabilities() {
   if ($('#crash-limit')) $('#crash-limit').classList.toggle('hidden', !hasCapability('crashRecovery'));
   if ($('#snapshot-logcat')) $('#snapshot-logcat').classList.toggle('hidden', isIosDevice());
 }
-$('#app-debug-panel').insertAdjacentHTML('beforeend', '<section id="app-tab-memory" class="app-debug-content hidden"><div class="app-toolbar"><button id="refresh-memory" class="button">刷新内存</button><span>按当前所选应用读取 PSS/RSS</span></div><div id="memory-output" class="empty">请选择应用。</div></section><section id="app-tab-preferences" class="app-debug-content hidden"><div class="app-toolbar"><select id="preferences-package"><option value="">选择目标应用</option></select><button id="refresh-preferences" class="button">读取 Preferences</button></div><div id="preferences-output" class="empty">请选择应用后读取。</div><div id="preferences-detail" class="deeplink-result hidden"></div></section><section id="app-tab-text-input" class="app-debug-content hidden"><form id="text-input-form" class="deeplink-form"><label>发送到当前焦点输入框<input id="device-input-text" placeholder="输入需要发送到设备的文本" required /></label><button class="button primary" type="submit">发送文本</button></form><pre id="text-input-output">请选择设备并将焦点放在设备的输入框中。</pre></section><section id="app-tab-media" class="app-debug-content hidden"><div class="app-toolbar"><button id="capture-device-screenshot" class="button primary">获取截图</button><span id="media-output">当前设备截图会保存在本页历史中。</span></div></section><section id="app-tab-files" class="app-debug-content hidden"></section>');
-$('#text-input-output').insertAdjacentHTML('beforebegin', '<section class="quick-text-presets"><div class="quick-text-presets-head"><strong>快捷选择</strong></div><div id="quick-text-grid" class="quick-text-grid"></div></section>');
+$('#app-debug-panel').insertAdjacentHTML('beforeend', '<section id="app-tab-memory" class="app-debug-content hidden"><div class="app-toolbar"><button id="refresh-memory" class="button">刷新内存</button><span>按当前所选应用读取 PSS/RSS</span></div><div id="memory-output" class="empty">请选择应用。</div></section><section id="app-tab-preferences" class="app-debug-content hidden"><div class="app-toolbar"><select id="preferences-package"><option value="">选择目标应用</option></select><button id="refresh-preferences" class="button">读取 Preferences</button></div><div id="preferences-output" class="empty">请选择应用后读取。</div><div id="preferences-detail" class="deeplink-result hidden"></div></section><section id="app-tab-text-input" class="app-debug-content hidden"><p class="description">先点选手机上的输入框，再按回车或点击「发送文本」。输入中文或 Emoji 需在手机上切换到 ADB Keyboard。</p><form id="text-input-form" class="deeplink-form" autocomplete="off"><label>发送到当前焦点输入框<input id="device-input-text" maxlength="4000" spellcheck="false" placeholder="输入需要发送到设备的文本" required /></label><button class="button primary" type="submit">发送文本</button></form><div id="text-input-output" role="status">请选择 Android 设备。</div></section><section id="app-tab-media" class="app-debug-content hidden"><div class="app-toolbar"><button id="capture-device-screenshot" class="button primary">获取截图</button><span id="media-output">当前设备截图会保存在本页历史中。</span></div></section><section id="app-tab-files" class="app-debug-content hidden"></section>');
+$('#text-input-output').insertAdjacentHTML('afterend', '<section class="quick-text-presets"><div class="quick-text-presets-head"><strong>快捷选择</strong></div><div id="quick-text-grid" class="quick-text-grid"></div></section>');
 $('#app-debug-panel').insertAdjacentHTML('beforeend', '<section id="app-tab-settings" class="app-debug-content hidden"><div class="settings-toolbar"><label>目标应用<select id="settings-package"><option value="">选择目标应用</option></select></label><span>应用详情和通知设置会使用此应用；其余入口直接打开系统页面。</span></div><div class="settings-grid"><button class="settings-card" data-system-setting="app"><b>▣ 应用详情</b><small>权限、存储、网络与强制停止</small></button><button class="settings-card" data-system-setting="notifications"><b>◉ 通知设置</b><small>通知权限、渠道与提示方式</small></button><button class="settings-card" data-system-setting="location"><b>⌖ 定位设置</b><small>系统定位服务开关</small></button><button class="settings-card" data-system-setting="battery"><b>ϟ 电池优化</b><small>后台运行与省电策略</small></button><button class="settings-card" data-system-setting="developer"><b>⌘ 开发者选项</b><small>USB 调试与开发者功能</small></button></div><pre id="settings-output">选择入口后将在设备上打开对应系统设置。</pre></section>');
 $('#app-tab-settings .settings-grid').insertAdjacentHTML('beforeend', '<button class="settings-card" data-system-setting="display"><b>☀ 显示设置</b><small>亮度、深色模式、休眠与显示缩放</small></button><button class="settings-card" data-system-setting="accessibility"><b>♿ 无障碍</b><small>无障碍服务、字体和动画缩放</small></button><button class="settings-card" data-system-setting="input"><b>⌨ 输入法</b><small>默认键盘与输入法管理</small></button><button class="settings-card" data-system-setting="storage"><b>▤ 存储设置</b><small>设备存储空间与清理入口</small></button>');
 $('#app-tab-settings').insertAdjacentHTML('beforeend', '<section class="stay-awake-card"><div><strong>充电时屏幕常亮</strong><small>开发调试时保持屏幕点亮；断开充电后恢复系统正常熄屏策略。</small></div><div class="stay-awake-controls"><select id="stay-awake-mode"><option value="off">关闭</option><option value="usbAc">USB / AC 充电时常亮</option><option value="any">任意充电方式时常亮</option></select><button id="apply-stay-awake" class="button primary">应用</button><button id="refresh-stay-awake" class="button" title="重新读取设备当前设置">刷新</button></div><span id="stay-awake-status">尚未读取当前状态</span></section>');

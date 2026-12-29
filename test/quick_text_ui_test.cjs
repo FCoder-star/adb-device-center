@@ -26,7 +26,6 @@ test('local presets can be edited and sensitive values remain masked during inpu
       await route.fulfill({ json: data });
     });
     await page.goto(url);
-    await page.locator('#show-device-controls').click();
     await page.locator('[data-side-app-tab="text-input"]').click();
     await page.locator('#quick-text-grid [data-field]').waitFor();
     assert.doesNotMatch(await page.locator('#quick-text-grid').innerHTML(), /synthetic-test-only/);
@@ -54,7 +53,21 @@ test('local presets can be edited and sensitive values remain masked during inpu
     assert.equal(groups[0].fields[0].sensitive, true);
     assert.equal(await page.locator('#quick-text-edit-groups').textContent(), '');
     assert.equal(await page.locator('#device-input-text').inputValue(), '');
+    await page.fill('#device-input-text', 'demo@example.com');
+    await page.check('#quick-text-sensitive');
+    await page.click('#favorite-add');
+    await page.fill('#favorite-name', '演示邮箱');
+    await page.click('#favorite-form button[type="submit"]');
+    await page.getByText('已保存到本机「常用输入」。').waitFor();
+    assert.equal(saves, 2);
+    assert.equal(groups.length, 3);
+    assert.deepEqual(groups[0].fields[0], { label: '演示邮箱', value: 'demo@example.com', sensitive: true });
+    await page.fill('#device-input-text', '');
     await page.locator('#quick-text-reload').click();
+    await page.locator('#quick-text-grid button').filter({ hasText: '演示邮箱' }).click();
+    assert.equal(await page.inputValue('#device-input-text'), 'demo@example.com');
+    assert.equal(await page.getAttribute('#device-input-text', 'type'), 'password');
+    assert.doesNotMatch(await page.innerHTML('#quick-text-grid'), /demo@example/);
     await page.locator('#quick-text-edit').click();
     await page.setViewportSize({ width: 600, height: 950 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -63,7 +76,7 @@ test('local presets can be edited and sensitive values remain masked during inpu
   } finally { await browser.close(); }
 });
 
-test('topbar sends single-line text to the selected Android device only', async () => {
+test('top-level ADB menu sends single-line text to the selected Android device only', async () => {
   const { browser, page, url } = await browserFixture();
   try {
     const sent = [];
@@ -85,13 +98,13 @@ test('topbar sends single-line text to the selected Android device only', async 
       await route.fulfill({ json: data });
     });
     await page.goto(url);
-    const field = page.locator('#adb-direct-text');
+    const field = page.locator('#device-input-text');
     const text = " a b & ' $ ;  ";
-    await page.click('#adb-toggle');
+    await page.click('#show-adb-input');
     assert.equal(await field.evaluate((el) => document.activeElement === el), true);
-    await field.press('Escape');
-    assert.equal(await field.isVisible(), false);
-    await page.click('#adb-toggle');
+    assert.equal(await page.locator('[data-sidebar-group="system"] + #show-adb-input.active').count(), 1);
+    assert.equal(await page.locator('#breadcrumb-section').textContent(), 'ADB 输入');
+    assert.equal(await page.locator('.sidebar-group > nav:not(.hidden)').count(), 0);
     await field.fill(text);
     await field.press('Enter');
     await page.getByText('已发送，请在手机上确认输入结果。').waitFor();
@@ -99,13 +112,13 @@ test('topbar sends single-line text to the selected Android device only', async 
     await field.fill('draft');
     await page.selectOption('#global-device', 'phone-1');
     assert.equal(await field.inputValue(), '');
-    await page.click('#adb-toggle');
+    await page.click('#show-adb-input');
     await field.fill('你好 👋');
-    await page.click('#adb-direct button');
+    await page.click('#text-input-form button[type="submit"]');
     await page.getByText(/请在手机上安装、启用并切换/).waitFor();
     assert.equal(await field.inputValue(), '你好 👋');
     await page.selectOption('#global-device', 'phone-2');
-    await page.locator('#adb-toggle').waitFor({ state: 'hidden' });
+    await page.locator('#show-adb-input').waitFor({ state: 'hidden' });
     assert.deepEqual(sent, [
       ['/api/devices/phone-0/input-text', 'POST', { text }],
       ['/api/devices/phone-1/input-text', 'POST', { text: '你好 👋' }],

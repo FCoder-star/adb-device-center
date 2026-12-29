@@ -15,6 +15,76 @@
     </form>`);
   $('#device-input-text').closest('label').insertAdjacentHTML('afterend', '<label class="quick-text-sensitive"><input id="quick-text-sensitive" type="checkbox" />敏感内容</label>');
 
+  const input = $('#device-input-text');
+  const output = $('#text-input-output');
+  const submit = $('#text-input-form button[type="submit"]');
+  submit.insertAdjacentHTML('beforebegin', '<button class="button" type="button" id="favorite-add" disabled>保存为常用</button>');
+  $('#text-input-form').insertAdjacentHTML('afterend', `
+    <form id="favorite-form" class="hidden" autocomplete="off">
+      <label for="favorite-name">常用名称</label>
+      <input id="favorite-name" maxlength="80" required placeholder="例如：测试邮箱" />
+      <button type="submit" class="button primary">保存到本机</button>
+      <button type="button" class="button" id="favorite-cancel">取消</button>
+      <small>内容以明文保存在本机。勾选「敏感内容」仅遮挡显示，请勿保存真实密码。</small>
+    </form>`);
+  const favorite = $('#favorite-form');
+  const add = $('#favorite-add');
+  const name = $('#favorite-name');
+  function closeFavorite() {
+    favorite.classList.add('hidden');
+    favorite.reset();
+  }
+  add.onclick = () => {
+    if (!input.value) {
+      output.textContent = '请先输入要保存的文本。';
+      input.focus();
+      return;
+    }
+    favorite.classList.remove('hidden');
+    name.focus();
+  };
+  $('#favorite-cancel').onclick = closeFavorite;
+  favorite.onsubmit = async (event) => {
+    event.preventDefault();
+    const label = name.value.trim();
+    if (!label || !input.value) {
+      output.textContent = '请填写常用名称和输入内容。';
+      return;
+    }
+    if (add.disabled) return;
+    const next = groups.slice();
+    const index = next.findIndex((group) => group.category === 'ADB' && group.title === '常用输入');
+    const group = next[index] || { category: 'ADB', title: '常用输入', fields: [] };
+    if (group.fields.some((field) => field.label === label || field.value === input.value)) {
+      output.textContent = '名称或内容已存在，请在「管理快捷输入」中修改。';
+      return;
+    }
+    if (group.fields.length >= 50 || (index < 0 && next.length >= 50)) {
+      output.textContent = '已达到保存上限，请先整理快捷输入。';
+      return;
+    }
+    const field = { label, value: input.value, sensitive: sensitiveInput };
+    const updated = { ...group, fields: [...group.fields, field] };
+    if (index < 0) next.unshift(updated);
+    else next[index] = updated;
+    const controls = [add, name, ...favorite.querySelectorAll('button'), $('#quick-text-edit'), $('#quick-text-reload')];
+    controls.forEach((control) => { control.disabled = true; });
+    try {
+      await saveGroups(next);
+      closeFavorite();
+      $('#quick-text-status').textContent = '已保存到本机「常用输入」。';
+    } catch (_) {
+      $('#quick-text-status').textContent = '保存失败，请检查本地服务后重试。';
+    } finally {
+      controls.forEach((control) => { control.disabled = false; });
+    }
+  };
+  async function saveGroups(next) {
+    await api('/api/local/quick-text', { method: 'POST', headers, body: JSON.stringify({ groups: next }) });
+    groups = next;
+    render();
+  }
+
   function setSensitive(value) {
     sensitiveInput = value;
     $('#quick-text-sensitive').checked = value;
@@ -23,6 +93,7 @@
   function render() {
     grid.innerHTML = groups.map((group, groupIndex) => `<article class="quick-text-group"><header><span>${escapeHtml(group.category)}</span><strong>${escapeHtml(group.title)}</strong></header><div>${group.fields.map((field, fieldIndex) => `<div class="quick-text-field${field.sensitive ? ' has-reveal' : ''}"><button class="quick-text-select" type="button" data-group="${groupIndex}" data-field="${fieldIndex}"><span>${escapeHtml(field.label)}</span><b>${field.sensitive ? '********' : escapeHtml(field.value)}</b></button>${field.sensitive ? `<button class="quick-text-reveal" type="button" data-reveal-group="${groupIndex}" data-reveal-field="${fieldIndex}" aria-label="显示${escapeHtml(field.label)}" aria-pressed="false"><i class="quick-text-eye" aria-hidden="true"></i></button>` : ''}</div>`).join('')}</div></article>`).join('') || '<p class="empty">暂无快捷输入，点击「管理快捷输入」添加。</p>';
     grid.querySelectorAll('[data-field]').forEach((button) => button.onclick = () => {
+      closeFavorite();
       const group = groups[Number(button.dataset.group)];
       const field = group.fields[Number(button.dataset.field)];
       setSensitive(field.sensitive === true);
@@ -41,6 +112,9 @@
   }
 
   async function load() {
+    closeFavorite();
+    add.disabled = true;
+    loaded = false;
     $('#quick-text-edit').disabled = true;
     $('#quick-text-reload').disabled = true;
     $('#quick-text-status').textContent = '正在读取本机配置…';
@@ -53,7 +127,7 @@
       $('#quick-text-status').textContent = '本机配置 · 敏感字段默认隐藏';
     } catch (_) {
       $('#quick-text-status').textContent = '无法读取本机配置，请检查服务后点击「重新读取」。';
-    } finally { $('#quick-text-edit').disabled = !loaded; $('#quick-text-reload').disabled = false; }
+    } finally { add.disabled = !loaded; $('#quick-text-edit').disabled = !loaded; $('#quick-text-reload').disabled = false; }
   }
 
   function addField(holder, field = { label: '', value: '', sensitive: false }) {
@@ -86,12 +160,15 @@
     $('#quick-text-edit-groups').append(section);
   }
   function closeEditor() {
+    add.disabled = !loaded;
     $('#quick-text-editor').classList.add('hidden');
     $('#quick-text-edit-groups').replaceChildren();
     $('#quick-text-edit').disabled = !loaded;
     $('#quick-text-reload').disabled = false;
   }
   $('#quick-text-edit').onclick = () => {
+    closeFavorite();
+    add.disabled = true;
     $('#quick-text-edit-groups').replaceChildren();
     for (const group of groups) addGroup(group);
     $('#quick-text-editor').classList.remove('hidden');
@@ -119,64 +196,35 @@
     const controls = Array.from($('#quick-text-editor').querySelectorAll('button, input'));
     controls.forEach((control) => { control.disabled = true; });
     try {
-      await api('/api/local/quick-text', { method: 'POST', headers, body: JSON.stringify({ groups: next }) });
-      groups = next;
+      await saveGroups(next);
       $('#device-input-text').value = '';
       setSensitive(false);
-      render();
       closeEditor();
       $('#quick-text-status').textContent = '已保存到本机。';
     } catch (_) { $('#quick-text-status').textContent = '保存失败，修改仍在编辑器中，请检查服务后重试。'; }
     finally { controls.forEach((control) => { control.disabled = false; }); }
   };
-  const direct = $('#adb-direct');
-  const field = $('#adb-direct-text');
-  const status = $('#adb-direct-status');
-  const hint = status.textContent;
-  const buttons = [direct.querySelector('button'), $('#text-input-form button[type="submit"]')];
   const canSend = () => selectedDevice()?.state === 'device' && !isIosDevice() && hasCapability('inputText');
-  const setBusy = (busy) => buttons.forEach((button) => { button.disabled = busy; });
-
-  const toggle = $('#adb-toggle');
-  function setOpen(open) {
-    direct.classList.toggle('hidden', !open);
-    toggle.setAttribute('aria-expanded', String(open));
-    if (open) {
-      const device = selectedDevice();
-      $('#adb-direct-device').textContent = device.deviceName || device.model || device.serial;
-      field.focus();
-    }
+  function resetInput() {
+    closeFavorite();
+    input.value = '';
+    setSensitive(false);
+    submit.disabled = !canSend();
+    output.textContent = canSend() ? '请先在手机上点选目标输入框。' : '请选择支持 ADB 输入的 Android 设备。';
   }
-  toggle.onclick = () => setOpen(canSend() && direct.classList.contains('hidden'));
-  function dismiss(event) {
-    if (!direct.classList.contains('hidden') && !direct.contains(event.target) && !toggle.contains(event.target)) setOpen(false);
-  }
-  document.addEventListener('pointerdown', dismiss);
-  document.addEventListener('focusin', dismiss);
-  direct.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !event.isComposing) {
-      setOpen(false);
-      toggle.focus();
-    }
-  });
-  field.oninput = () => {
-    status.textContent = /[^ -~]/.test(field.value) ? '中文和 Emoji 需在手机上切换到 ADB Keyboard' : hint;
-  };
+  resetInput();
 
-  async function sendText(event) {
+  $('#text-input-form').onsubmit = async (event) => {
     event.preventDefault();
-    const quick = event.currentTarget === direct;
-    const sensitive = !quick && sensitiveInput;
-    const input = quick ? field : $('#device-input-text');
-    const output = quick ? status : $('#text-input-output');
     const text = input.value;
-    if (!canSend() || !text || buttons.some((button) => button.disabled)) return;
+    const sensitive = sensitiveInput;
+    if (!canSend() || !text || submit.disabled) return;
     if (text.includes('%s')) {
       output.textContent = 'ADB 会将 %s 转为空格，请改用剪贴板粘贴。';
       return;
     }
     const request = beginTargetRequest('input-text');
-    setBusy(true);
+    submit.disabled = true;
     output.textContent = '正在发送…';
     try {
       const result = await api(`/api/devices/${encodeURIComponent(request.serial)}/input-text`, {
@@ -188,27 +236,17 @@
       } else if (!result.success) {
         output.textContent = '发送失败，请检查手机连接和输入权限。';
       } else {
-        output.textContent = quick ? '已发送，请在手机上确认输入结果。'
-          : sensitive ? '敏感内容已发送到当前焦点输入框。'
-          : `${result.command}\n\n已通过 ${result.method} 发送到当前焦点输入框。\n${result.stdout || ''}`;
-        if (quick && input.value === text) input.value = '';
+        output.textContent = sensitive ? '敏感内容已发送到当前焦点输入框。' : '已发送，请在手机上确认输入结果。';
+        if (input.value === text) input.value = '';
       }
     } catch (_) {
       if (request.current()) output.textContent = '发送失败，请检查设备和本地服务。';
     } finally {
-      if (request.current()) setBusy(false);
+      if (request.current()) submit.disabled = !canSend();
     }
-  }
-  direct.onsubmit = sendText;
-  $('#text-input-form').onsubmit = sendText;
+  };
   onTargetChange(() => {
-    setOpen(false);
-    setBusy(false);
-    field.value = '';
-    status.textContent = hint;
-    $('#device-input-text').value = '';
-    $('#text-input-output').textContent = '目标已切换，请重新选择文本。';
-    setSensitive(false);
+    resetInput();
     render();
   });
   load();

@@ -1961,36 +1961,34 @@ body {
   70% { opacity: .7; }
 }
 
-#adb-direct {
-  display: grid;
-  gap: 8px;
-  position: absolute;
-  top: calc(100% + 12px);
-  left: 0;
-  z-index: 1;
-  width: min(360px, 100vw - 32px);
-  padding: 16px;
-  border-radius: 14px;
-  border: 1px solid var(--line-strong);
+#text-input-form {
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  padding: 20px;
   background: var(--surface);
-  box-shadow: var(--shadow-pop);
-  white-space: normal;
-  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
 }
-#adb-direct label { color: var(--text-strong); font-size: 12px; font-weight: 600; }
-.adb-direct-row { display: flex; gap: 6px; }
-#adb-direct-text { flex: 1; min-width: 0; width: 100%; padding: 8px; font-size: 13px; }
-.adb-direct-row .button { flex: none; padding: 7px 12px; font-size: 12px; }
-#adb-direct-status { font-size: 11px; line-height: 1.5; color: var(--muted); }
+#text-input-form .quick-text-sensitive { min-height: 37px; }
+#device-input-text { width: 100%; min-width: 0; height: 37px; }
+#text-input-output { margin: 12px 0 24px; font-size: 13px; color: var(--muted); }
+#favorite-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+#favorite-form small { flex-basis: 100%; color: var(--muted); }
+#favorite-name { flex: 1 1 170px; min-width: 0; }
+@media (max-width: 940px) {
+  #text-input-form { grid-template-columns: 1fr auto auto; padding: 14px; }
+  #text-input-form label:first-child { grid-column: 1 / -1; }
+}
 
-.topbar-device { position: relative; flex-basis: 320px; }
-#adb-toggle { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; flex: none; font-size: 12px; }
-#adb-toggle[aria-expanded="true"] { color: var(--accent); border-color: var(--accent-border); background: var(--accent-dim); }
-#adb-direct-device { color: var(--accent); }
-@media (max-width: 720px), (min-width: 1101px) and (max-width: 1240px) {
-  #adb-toggle span { display: none; }
-  #adb-toggle { padding: 0 7px; }
-}
-@media (max-width: 480px) {
-  .topbar-device > label { display: none; }
+@media (max-width: 510px) {
+  #text-input-form { grid-template-columns: 1fr 1fr; }
+  #text-input-form .quick-text-sensitive { grid-column: 1 / -1; }
 }
