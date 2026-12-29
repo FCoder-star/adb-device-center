@@ -211,3 +211,57 @@ benchTool('network', 'Wi-Fi 与网络诊断', '检测通过无线接口分别 pi
   }
   refresh(false);
 });
+
+const searchLauncher = benchButton($('.sidebar'), '⌕　搜索功能　⌘ K', openFeatureSearch);
+$('#show-device-home').before(searchLauncher);
+document.body.insertAdjacentHTML('beforeend', `
+  <dialog id="feature-search" class="tool-dialog" aria-label="搜索功能">
+    <div class="bench-row"><input type="search" placeholder="搜索功能、工具或硬件项目" aria-label="搜索功能"><button class="button">关闭</button></div>
+    <div class="bench-body"></div>
+  </dialog>`);
+const searchDialog = $('#feature-search');
+function openFeatureSearch() {
+  const input = searchDialog.querySelector('input');
+  const list = searchDialog.querySelector('.bench-body');
+  const targets = [...document.querySelectorAll('#show-connections,#show-emulators,#show-device-home,[data-side-app-tab],.device-command-card,[data-local-tool]')];
+  let index = 0;
+  function highlight() {
+    [...list.children].forEach((el,i) => el.classList.toggle('primary', i === index));
+    list.children[index]?.scrollIntoView({block:'nearest'});
+  }
+  input.oninput = () => {
+    list.replaceChildren();
+    index = 0;
+    for (const target of targets) {
+      if (target.classList.contains('hidden') || target.disabled || target.closest('.sidebar-group.hidden')) continue;
+      const group = sidebarGroups.find(g => g.menu === target.parentElement.id)?.label;
+      const name = target.querySelector('strong')?.textContent || target.title || target.textContent.trim();
+      const label = group ? group + '　/　' + name : name;
+      if (!input.value.trim().toLowerCase().split(/\s+/).every(word => label.toLowerCase().includes(word))) continue;
+      benchButton(list, label, () => { searchDialog.close(); target.click(); });
+    }
+    if (!list.childElementCount) list.textContent = '没有匹配的功能';
+    highlight();
+  };
+  input.onkeydown = event => {
+    if (event.isComposing || !list.childElementCount) return;
+    if (event.key === 'Enter') list.children[index].click();
+    if (['ArrowUp','ArrowDown'].includes(event.key)) {
+      event.preventDefault();
+      index = (index + (event.key === 'ArrowDown' ? 1 : -1) + list.childElementCount) % list.childElementCount;
+      highlight();
+    }
+  };
+  searchDialog.querySelector('button').onclick = () => searchDialog.close();
+  input.value = '';
+  searchDialog.showModal();
+  input.focus();
+  input.oninput();
+}
+document.addEventListener('keydown', event => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !$('dialog[open]')) {
+    event.preventDefault();
+    openFeatureSearch();
+  }
+});
+onTargetChange(() => searchDialog.close());

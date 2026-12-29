@@ -1999,3 +1999,8 @@ body {
 .bench-row span { min-width:98px; font-size:13px; }
 .bench-row code { flex:1; min-width:120px; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
 .bench-body .bench-body .bench-row button:first-child { flex:1; text-align:left; overflow-wrap:anywhere; white-space:normal; }
+.tool-dialog { background:#201f20; color:#faf4ec; width:min(540px,90vw); max-height:78vh; border:1px solid #534537; border-radius:20px; box-shadow:0 22px 80px #0009; padding:20px; }
+.tool-dialog::backdrop { background:#08070a99; backdrop-filter:blur(5px); }
+.tool-dialog input[type=search] { flex:1; min-width:120px; }
+#feature-search .bench-body { max-height:50vh; overflow:auto; gap:5px; }
+#feature-search .bench-body button { text-align:left; justify-content:flex-start; }

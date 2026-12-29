@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { browserFixture } = require('./browser_fixture.cjs');
 const phone = { serial: 'demo', platform: 'android', state: 'device', model: 'Pixel' };
 async function setup(t, data) {
+  data['/api/catalog'] = { commands: [] };
   const { browser, page, url } = await browserFixture();
   t.after(() => browser.close());
   await page.route('**/api/**', r => r.fulfill({ json: data[new URL(r.request().url()).pathname] ?? [] }));
@@ -59,4 +60,11 @@ test('Wi-Fi 与网络诊断', async t => {
   const request = p.waitForRequest(r => r.url().endsWith('/workbench'));
   await p.getByText('检测 IP 与域名连通性').click();
   assert.equal((await request).postDataJSON().probe,true);
+});
+test('全局搜索', async t => {
+  const p = await setup(t, {'/api/devices':[phone],'/api/workbench':[]});
+  await p.keyboard.press('Control+k');
+  await p.fill('#feature-search input','端口');
+  await p.keyboard.press('Enter');
+  assert.ok(await p.locator('#app-tab-ports').isVisible());
 });
