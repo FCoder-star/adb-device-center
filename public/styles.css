@@ -1925,38 +1925,125 @@ body {
   .welcome-actions .button { flex: 1; padding: 0 6px; font-size: 13px; }
 }
 
-/* Keep motion local to the welcome illustration. */
+/* Studio lighting for the welcome device */
+.console-art {
+  display: grid;
+  place-items: center;
+  perspective: 820px;
+  pointer-events: none;
+  background: radial-gradient(ellipse closest-side, #ffac5636, transparent);
+}
+.console-art::after {
+  content: '';
+  position: absolute;
+  bottom: 2%;
+  width: 60%;
+  height: 10%;
+  background: radial-gradient(ellipse closest-side, #0d0503af, transparent);
+}
+.handset {
+  position: relative;
+  height: 77%;
+  aspect-ratio: .495;
+  transform-style: preserve-3d;
+  transform: rotateZ(17deg) rotateY(32deg) rotateX(8deg);
+  --metal: linear-gradient(155deg, #886743, #ffefcd 13%, #947454 29%, #37291d 51%, #d69358 78%, #ffdfac 89%, #644125);
+}
+.phone-face, .titanium-edge, .titanium-edge::before, .titanium-edge::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 21% / 10.4%;
+  background: var(--metal);
+  box-shadow: inset 0 0 0 1px #fff0d578;
+}
+.titanium-edge {
+  transform: translateZ(-12px);
+  transform-style: preserve-3d;
+  box-shadow: 0 16px 32px #12080380;
+}
+.titanium-edge::before, .titanium-edge::after { content: ''; }
+.titanium-edge::before { transform: translateZ(4px); }
+.titanium-edge::after { transform: translateZ(8px); }
+.handset::before {
+  content: '';
+  position: absolute;
+  height: 79%;
+  top: 10.5%;
+  width: 12px;
+  transform-origin: left;
+  transform: rotateY(90deg);
+  background: linear-gradient(#f3dab7, #bc9973 8%, #453527 9%, #caad8c 10%, #ffe8c6 29%, #896d54 68%, #453124 90%, #95785c 91%, #604932);
+}
+.handset::after {
+  content: '';
+  position: absolute;
+  top: 25%;
+  left: -1px;
+  width: 5px;
+  height: 10%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #654632, #ffe9bb, #916a4f);
+  box-shadow: 0 0 0 1px #563d29, 0 35px #d8b890, 0 35px 0 1px #553e2b;
+  transform: translateZ(-3px) rotateY(90deg);
+  transform-origin: left;
+}
+.phone-face { overflow: hidden; }
+.phone-wallpaper, .phone-glass {
+  position: absolute;
+  inset: 2.7% 5.4%;
+  border-radius: 18% / 9%;
+  overflow: hidden;
+}
+.phone-wallpaper {
+  box-shadow: 0 0 0 5px #080707;
+  background:
+    radial-gradient(ellipse 130% 80% at 116% 108%, #0d0808 40%, #70321a 63%, #ffb655 75%, #fff1bc 76%, transparent 76.5%),
+    radial-gradient(ellipse 145% 76% at -19% -6%, #0b0909 38%, #58260f 68%, #e28539 81%, #ffe4a8 82%, transparent 82.5%),
+    repeating-radial-gradient(ellipse 159% 108% at 134% 128%, #ffb14520 0, transparent 1px 3px),
+    linear-gradient(134deg, #ffc669 19%, #953716 40%, #190e0a 56%, #060505 72%);
+}
+.phone-glass::before {
+  content: '';
+  position: absolute;
+  inset: -30% -80%;
+  background: linear-gradient(138deg, #fff9ef80, #fff9ef10 40%, transparent 40.3% 68%, #ffede424);
+}
+.phone-face::before, .phone-face::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  border-radius: 100px;
+}
+.phone-face::before {
+  inset: 5% 36% 91%;
+  background: radial-gradient(circle at 84% 50%, #34425c, #080813 10%, black 12%);
+}
+.phone-face::after { inset: 94.7% 34% 4.4%; background: #fff9edce; }
+@media (max-width: 990px) {
+  .handset { height: min(70%, 24vw); }
+  .phone-wallpaper { box-shadow: 0 0 0 2px #080707; }
+}
+@media (min-width: 721px) and (max-width: 860px) {
+  .handset { height: 54%; }
+}
+@media (max-width: 510px) {
+  .handset { height: 72%; }
+  .handset::before, .handset::after, .titanium-edge { display: none; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  .console-art .floating-phone {
-    transform-origin: 232px 160px;
-    animation: phone-hover 5s ease-in-out infinite;
-  }
-  .console-art .screen-glint { animation: glass-sweep 5s ease-in-out infinite; }
-  .console-art .signal-pulse {
-    transform-box: fill-box;
-    transform-origin: center;
-  }
-  .console-art .signal-orbit {
-    transform-origin: 0 0;
-    animation: signal-revolve 10s linear infinite;
-  }
-  .console-art .signal-pulse { animation: signal-expand 2.5s ease-out infinite; }
-  .console-art .signal-glow { animation: signal-breathe 5s ease-in-out infinite; }
-  .console-art .signal-stars > * { animation: signal-breathe 2.5s ease-in-out infinite; }
-  .console-art .signal-stars :nth-child(even) { animation-delay: -1.25s; }
+  .handset { animation: studio-turn 8s ease-in-out infinite; }
+  .phone-glass::before { animation: studio-reflection 8s ease-in-out infinite; }
+  .console-art::after { animation: studio-shadow 8s ease-in-out infinite; }
 }
-@keyframes phone-hover {
-  0%, 100% { transform: translateY(6px) rotate(1.5deg); }
-  50% { transform: translateY(-13px) rotate(-2deg); }
+@keyframes studio-turn {
+  0%, 100% { transform: rotateZ(21deg) rotateY(48deg) rotateX(12deg); }
+  50% { transform: rotateZ(9deg) rotateY(5deg) rotateX(-6deg); }
 }
-@keyframes glass-sweep {
-  0%, 22% { transform: translateX(0); }
-  54%, 100% { transform: translateX(400px); }
+@keyframes studio-reflection {
+  0%, 100% { transform: translateX(21%); opacity: .88; }
+  50% { transform: translateX(-26%); opacity: .38; }
 }
-@keyframes signal-revolve { to { transform: rotate(360deg); } }
-@keyframes signal-expand {
-  0% { transform: scale(1); opacity: 0; }
-  14% { opacity: .64; }
-  100% { transform: scale(1.95); opacity: 0; }
+@keyframes studio-shadow {
+  0%, 100% { transform: scaleX(.73) translateX(-12%); }
+  50% { transform: scaleX(1); }
 }
-@keyframes signal-breathe { 50% { opacity: .32; } }
