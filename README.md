@@ -279,3 +279,7 @@ node --test test/file_push_test.cjs
 
 iOS Simulator 文件传输必须先选择目标应用，并且只允许访问该应用沙盒中的
 `Documents`、`Library/Caches` 和 `tmp`。iOS 真机第一阶段支持设备发现、连接状态和基本信息展示；其他操作保持关闭，避免误用 Simulator 或 Android 命令。
+
+## 工作台功能
+
+- 前台每 5 秒自动识别设备插拔，重新显示窗口时立即检查。断开后保留原设备选择，避免误操作其他设备。

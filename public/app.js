@@ -49,22 +49,24 @@ function isDeviceHomeVisible() {
   return !$('#welcome').classList.contains('hidden') || !$('#device-command-home').classList.contains('hidden');
 }
 
-async function refreshDevices() {
+async function refreshDevices(snapshot) {
   const request = ++deviceRefreshRequest;
   const holder = $('#devices');
   holder.innerHTML = '<div class="empty">正在读取设备…</div>';
   try {
-    const [health, devices] = await Promise.all([api('/api/health'), api('/api/devices')]);
+    const [health, devices] = await Promise.all([api('/api/health'), Array.isArray(snapshot) ? snapshot : api('/api/devices')]);
     if (request !== deviceRefreshRequest) return;
     state.devices = devices;
     $('#connection-status').classList.toggle('online', health.ready);
     const readyPlatforms = [health.platforms?.android?.ready ? 'Android' : '', health.platforms?.iosSimulator?.ready ? 'iOS Simulator' : '', health.platforms?.iosPhysical?.ready ? 'iOS 真机' : ''].filter(Boolean);
     $('#connection-status').lastChild.textContent = health.ready ? `${readyPlatforms.join(' + ')} 已就绪` : '未找到可用设备工具链';
     if (state.selectedSerial && !devices.some((device) => device.serial === state.selectedSerial && device.state === 'device')) {
+      state.disconnectedSerial = state.selectedSerial;
       if (state.logcatSource) stopLogcat('当前连接已断开');
       state.selectedSerial = null; state.transferSerial = null; state.logPackage = ''; state.apps = [];
     }
-    if (!state.selectedSerial && !state.connectionExplicit && devices.some((device) => device.state === 'device')) state.selectedSerial = devices.find((device) => device.state === 'device').serial;
+    if (!state.selectedSerial && devices.some(d => d.state === "device" && d.serial === state.disconnectedSerial)) state.selectedSerial = state.disconnectedSerial;
+    if (!state.selectedSerial && !state.connectionExplicit && !state.disconnectedSerial && devices.some((device) => device.state === 'device')) state.selectedSerial = devices.find((device) => device.state === 'device').serial;
     holder.innerHTML = devices.length ? devices.map((device) => {
       const type = device.platform === 'ios' ? (device.kind === 'physical' ? 'iOS 真机' : 'iOS Simulator') : device.isEmulator ? 'Android 模拟器' : 'Android 真机';
       const name = device.deviceName || device.avdName || device.model || device.serial;
@@ -930,3 +932,23 @@ document.addEventListener('dragend', resetFileDrag);
 renderRecentApkPaths();
 document.querySelectorAll('.tab').forEach((button) => button.onclick = () => selectTab(button.dataset.tab));
 refreshDevices();
+
+// Keep background discovery separate from manual refreshes and target selection.
+let checkingDevices = false;
+function deviceFingerprint(devices) {
+  return devices.map(d => JSON.stringify([d.serial, d.state, d.platform, d.connectionKind, d.model, d.deviceName])).sort().join('\n');
+}
+async function checkConnections() {
+  if (checkingDevices || document.hidden) return;
+  checkingDevices = true;
+  const version = deviceRefreshRequest;
+  try {
+    const devices = await api('/api/devices');
+    if (version !== deviceRefreshRequest || deviceFingerprint(devices) === deviceFingerprint(state.devices)) return;
+    await refreshDevices(devices);
+    renderConnections();
+  } catch (_) { /* Keep the last known list during transient service failures. */ }
+  finally { checkingDevices = false; }
+}
+setInterval(checkConnections, 5000);
+document.addEventListener('visibilitychange', checkConnections);
