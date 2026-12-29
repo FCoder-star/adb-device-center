@@ -941,7 +941,7 @@ function deviceFingerprint(devices) {
   return devices.map(d => JSON.stringify([d.serial, d.state, d.platform, d.connectionKind, d.model, d.deviceName])).sort().join('\n');
 }
 async function checkConnections() {
-  if (checkingDevices || document.hidden) return;
+  if (!discoveryTimer || checkingDevices || document.hidden) return;
   checkingDevices = true;
   const version = deviceRefreshRequest;
   try {
@@ -952,5 +952,5 @@ async function checkConnections() {
   } catch (_) { /* Keep the last known list during transient service failures. */ }
   finally { checkingDevices = false; }
 }
-setInterval(checkConnections, 5000);
+let discoveryTimer;
 document.addEventListener('visibilitychange', checkConnections);

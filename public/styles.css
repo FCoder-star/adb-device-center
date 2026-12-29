@@ -2004,3 +2004,7 @@ body {
 .tool-dialog input[type=search] { flex:1; min-width:120px; }
 #feature-search .bench-body { max-height:50vh; overflow:auto; gap:5px; }
 #feature-search .bench-body button { text-align:left; justify-content:flex-start; }
+.compact-sidebar .sidebar .emulator-link, .compact-sidebar .sidebar .app-debug-menu button { min-height:30px; height:auto; padding-block:5px; margin-block:1px; }
+.compact-sidebar .sidebar .side-label { margin-block:8px; }
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+.tool-dialog label input[type=checkbox] { width:18px; height:18px; accent-color:#ffba5b; }

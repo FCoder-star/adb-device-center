@@ -324,3 +324,46 @@ const utilities = localTool('utilities','开发者工具箱',`
   };
   clear.onclick = () => { source.value = ''; source.oninput(); source.focus(); };
 }
+
+const preferencesDialog = localTool('center-preferences','应用设置中心',`
+  <label class="bench-row">设备自动识别<select name="interval">
+    <option value="5">每 5 秒</option><option value="10">每 10 秒</option><option value="30">每 30 秒</option><option value="0">仅手动刷新</option>
+  </select></label>
+  <label class="bench-row"><input type="checkbox" name="compact"> 紧凑侧栏</label>
+  <label class="bench-row"><input type="checkbox" name="reduce"> 减少界面动效</label>
+  <p class="description">仅影响此电脑上的 Device Center，不修改手机设置。</p>
+  <div class="app-toolbar"><button class="button primary">保存设置</button><button class="button">恢复默认</button></div>
+  <div role="status"></div>`);
+{
+  const key = 'device-center.preferences.v1';
+  const interval = preferencesDialog.querySelector('select');
+  const [compact, reduce] = preferencesDialog.querySelectorAll('input');
+  const [save, reset] = preferencesDialog.querySelectorAll('.app-toolbar button');
+  const status = preferencesDialog.querySelector('[role=status]');
+  function applyPreferences(prefs) {
+    interval.value = ['0','5','10','30'].includes(prefs?.interval) ? prefs.interval : '5';
+    compact.checked = prefs?.compact === true;
+    reduce.checked = prefs?.reduce === true;
+    document.body.classList.toggle('compact-sidebar', compact.checked);
+    document.body.classList.toggle('reduce-motion', reduce.checked);
+    clearInterval(discoveryTimer);
+    discoveryTimer = interval.value === '0' ? null : setInterval(checkConnections, Number(interval.value) * 1000);
+  }
+  function restore() {
+    status.textContent = '';
+    try { applyPreferences(JSON.parse(localStorage.getItem(key))); }
+    catch (_) { applyPreferences({}); status.textContent = '本地设置不可用，已使用默认值'; }
+  }
+  function persist(prefs) {
+    applyPreferences(prefs);
+    try {
+      localStorage.setItem(key, JSON.stringify(prefs));
+      status.textContent = '已保存并生效';
+    } catch (_) { status.textContent = '无法持久保存，仅当前窗口生效'; }
+  }
+  restore();
+  preferencesDialog.onclose = restore;
+  preferencesDialog.onchange = () => { status.textContent = '更改尚未保存'; };
+  save.onclick = () => persist({interval:interval.value, compact:compact.checked, reduce:reduce.checked});
+  reset.onclick = () => persist({});
+}

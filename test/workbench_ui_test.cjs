@@ -81,3 +81,16 @@ test('开发者工具箱', async t => {
   }
   assert.equal(await output.inputValue(),'手机📱');
 });
+test('应用设置中心', async t => {
+  const p = await setup(t, {});
+  await p.click('[data-local-tool=center-preferences]');
+  await p.selectOption('#center-preferences select','0');
+  await p.check('[name=compact]');
+  await p.click('#center-preferences .primary');
+  await p.reload();
+  assert.equal(await p.evaluate(() => discoveryTimer), null);
+  assert.ok(await p.locator('body.compact-sidebar').count());
+  await p.click('[data-local-tool=center-preferences]');
+  await p.getByText('恢复默认',{exact:true}).click();
+  assert.ok(await p.evaluate(() => discoveryTimer > 0));
+});
