@@ -77,7 +77,9 @@ Future<void> _handle(HttpRequest request) async {
       return;
     }
     if (path == '/api/workbench' && request.method == 'POST') {
-      return _json(request, await _workbench(await _body(request)));
+      final result = await _workbench(await _body(request));
+      if (result is _ApkDownload) return await _pullAndroidFile(request, result.serial, result.path);
+      return _json(request, result);
     }
     if (path == '/api/reproductions' && request.method == 'GET') return _json(request, _testWorkflow.recordings.values.map((record) => record.toJson()).toList());
     final workflowMatch = RegExp(r'^/api/devices/([^/]+)/reproduction(?:/(start|discard))?$').firstMatch(path);

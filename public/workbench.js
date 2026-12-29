@@ -52,3 +52,32 @@ function benchFields(body, fields) {
 benchTool('foreground', '当前页面 Activity', '切换手机页面后点击刷新，即可复制当前组件。', (body, send) => {
   send('foreground', {}, data => benchFields(body, data));
 });
+
+benchTool('apk-info', '应用详情与提取', '从顶部选择目标应用。拆分安装时请分别保存所有 APK。', (body, send, status) => {
+  const pkg = state.logPackage;
+  if (!pkg) { status.textContent = '请选择目标应用'; return; }
+  send('apk-info', {package:pkg}, data => {
+    benchFields(body, data.fields);
+    for (const file of data.paths) {
+      const row = document.createElement('div');
+      row.className = 'bench-row';
+      row.innerHTML = `<code>${escapeHtml(file)}</code><button class="button">提取 APK</button>`;
+      const button = row.querySelector('button');
+      button.disabled = !file.startsWith('/data/app/');
+      button.onclick = async () => {
+        button.disabled = true;
+        status.textContent = '正在提取…';
+        try {
+          const result = await fetch('/api/workbench', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'apk-save',serial:state.selectedSerial,package:pkg,file})});
+          if (!result.ok) throw new Error(await readErrorMessage(result,'提取失败'));
+          const blob = await result.blob();
+          if (!body.isConnected) return;
+          await saveBlobDownload(blob, pkg + '-' + file.split('/').pop());
+          status.textContent = '已导出 ' + file.split('/').pop();
+        } catch (error) { status.textContent = error.message; }
+        finally { button.disabled = false; }
+      };
+      body.append(row);
+    }
+  });
+});

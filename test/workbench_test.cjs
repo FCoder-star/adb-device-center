@@ -6,6 +6,7 @@ async function setup(t, data) {
   const { browser, page, url } = await browserFixture();
   t.after(() => browser.close());
   await page.route('**/api/**', r => r.fulfill({ json: data[new URL(r.request().url()).pathname] ?? [] }));
+  page.on('pageerror', e => console.error(e.message));
   await page.goto(url);
   await page.waitForSelector('#devices .empty, #devices .device', {state:'attached'});
   await page.waitForFunction(() => !document.querySelector('#devices').innerText.includes('正在读取设备'));
@@ -20,8 +21,14 @@ test('detect attach, avoid retarget on detach and restore original phone', async
   }
 });
 test('当前页面 Activity', async t => {
-  const p = await setup(t, {'/api/devices':[phone], '/api/workbench':{Activity:'demo.Main'}});
-  await p.evaluate(() => { showAppDebug(); selectAppTab('foreground'); });
+  const p = await setup(t, {'/api/devices/demo/apps':[{packageName:'com.demo'}],'/api/devices':[phone], '/api/workbench':{Activity:'demo.Main'}});
+  await p.evaluate(() => { showAppDebug(); state.logPackage='com.demo'; selectAppTab('foreground'); });
   await p.locator('#app-tab-foreground').getByText('demo.Main', { exact:true }).first().waitFor({timeout:3000});
   assert.ok(await p.locator("#app-tab-foreground").isVisible());
+});
+test('应用详情与提取', async t => {
+  const p = await setup(t, {'/api/devices/demo/apps':[{packageName:'com.demo'}],'/api/devices':[phone], '/api/workbench':{fields:{版本:'2.0'},paths:['/data/app/demo/base.apk']}});
+  await p.evaluate(() => { showAppDebug(); state.logPackage='com.demo'; selectAppTab('apk-info'); });
+  await p.locator('#app-tab-apk-info').getByText('提取 APK', { exact:true }).first().waitFor({timeout:3000});
+  assert.ok(await p.locator("#app-tab-apk-info").isVisible());
 });

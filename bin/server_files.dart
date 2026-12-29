@@ -183,6 +183,10 @@ Future<void> _pullFile(HttpRequest request, String serial) async {
   _validateSerial(serial);
   final remotePath = request.uri.queryParameters['path'];
   _validateDownloadPath(remotePath);
+  return _pullAndroidFile(request, serial, remotePath!);
+}
+
+Future<void> _pullAndroidFile(HttpRequest request, String serial, String remotePath) async {
   final temporaryDirectory = await Directory.systemTemp.createTemp(
     'adb-device-center-pull-',
   );
@@ -195,7 +199,7 @@ Future<void> _pullFile(HttpRequest request, String serial) async {
       '-s',
       serial,
       'pull',
-      remotePath!,
+      remotePath,
       destination.path,
     ], timeout: const Duration(minutes: 2));
     if (result.exitCode != 0 || !destination.existsSync())
