@@ -671,3 +671,48 @@ async function editScreenshot(shot) {
   }));
   paint();
 }
+
+const profileDialog = localTool('device-profiles','设备别名与收藏','');
+$('#devices').after($('[data-local-tool=device-profiles]'));
+$('[data-local-tool=device-profiles]').onclick = () => {
+  renderDeviceProfiles();
+  profileDialog.showModal();
+};
+function renderDeviceProfiles() {
+  const body = profileDialog.querySelector('.bench-body');
+  body.replaceChildren();
+  const serials = new Set([...state.devices.map(d => d.serial), ...deviceProfiles.keys()]);
+  if (!serials.size) body.textContent = '连接设备后可添加别名和收藏。';
+  for (const serial of serials) {
+    const profile = deviceProfiles.get(serial);
+    const device = state.devices.find(d => d.serial === serial);
+    const row = document.createElement('form');
+    row.className = 'bench-row';
+    row.innerHTML = `<code></code><input maxlength="40" aria-label="别名" placeholder="输入设备别名">
+      <label><input type="checkbox"> 收藏置顶</label><button class="button primary">保存</button><span role="status"></span>`;
+    row.firstChild.textContent = (device ? device.model || device.platform : '离线') + ' · ' + serial;
+    const [alias,favorite] = row.querySelectorAll('input');
+    alias.value = profile?.alias || '';
+    favorite.checked = Boolean(profile?.favorite);
+    function persist(reset) {
+      const entry = {serial,alias:alias.value.trim(),favorite:favorite.checked};
+      if (reset || (!entry.alias && !entry.favorite)) deviceProfiles.delete(serial);
+      else deviceProfiles.set(serial,entry);
+      try { localStorage.setItem(deviceProfilesKey,JSON.stringify([...deviceProfiles.values()])); }
+      catch (_) {
+        if (profile) deviceProfiles.set(serial,profile);
+        else deviceProfiles.delete(serial);
+        row.querySelector('[role=status]').textContent = '本地存储不可用';
+        return;
+      }
+      state.devices = orderDevices(state.devices);
+      syncGlobalTargets();
+      renderConnections();
+      renderDeviceProfiles();
+      refreshDevices();
+    }
+    row.onsubmit = event => { event.preventDefault(); persist(false); };
+    if (profile) benchButton(row,'重置',()=>persist(true));
+    body.append(row);
+  }
+}

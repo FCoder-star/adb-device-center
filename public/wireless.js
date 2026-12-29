@@ -22,7 +22,7 @@ function renderWirelessHistory() {
 function renderConnections() {
   const groups = new Map();
   state.devices.filter((device) => device.platform === 'android').forEach((device) => { const key = device.physicalId || device.serial; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(device); });
-  $('#connection-options').innerHTML = [...groups.values()].map((devices) => `<section class="connection-card"><strong>${escapeHtml(devices[0].model || devices[0].serial)}</strong>${devices.map((device) => {
+  $('#connection-options').innerHTML = [...groups.values()].map((devices) => `<section class="connection-card"><strong>${escapeHtml(displayDeviceName(devices[0]))}</strong>${devices.map((device) => {
     const label = ({ usb: 'USB', wireless: '无线', emulator: '模拟器' })[device.connectionKind] || '设备';
     const active = device.serial === state.selectedSerial;
     return `<div class="connection-option"><span><b>${label}${active ? ' · 当前使用' : ''}</b><small>${escapeHtml(device.serial)} · ${escapeHtml(device.state)}</small></span><button class="button ${active ? 'primary' : ''}" type="button" data-use-connection="${escapeHtml(device.serial)}" ${active || device.state !== 'device' ? 'disabled' : ''}>${active ? '已选择' : `使用 ${label}`}</button>${device.connectionKind === 'wireless' && /^[A-Za-z0-9.-]+:\d+$/.test(device.serial) ? `<button class="button" type="button" data-disconnect="${escapeHtml(device.serial)}">断开无线</button>` : ''}</div>`;

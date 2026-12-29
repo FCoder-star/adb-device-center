@@ -128,3 +128,18 @@ function saveBlobDownload(blob, filename) {
   return Promise.resolve();
 }
 
+
+const deviceProfilesKey = 'device-center.profiles.v1';
+const deviceProfiles = new Map();
+try {
+  for (const entry of JSON.parse(localStorage.getItem(deviceProfilesKey) || '[]')) {
+    if (typeof entry.serial === 'string' && typeof entry.alias === 'string') deviceProfiles.set(entry.serial, entry);
+  }
+} catch (_) { /* Local storage can be unavailable in a private session. */ }
+function displayDeviceName(device) {
+  const profile = deviceProfiles.get(device.serial);
+  return (profile?.favorite ? '★ ' : '') + (profile?.alias || device.deviceName || device.avdName || device.model || device.serial);
+}
+function orderDevices(devices) {
+  return [...devices].sort((a,b) => Number(Boolean(deviceProfiles.get(b.serial)?.favorite)) - Number(Boolean(deviceProfiles.get(a.serial)?.favorite)));
+}

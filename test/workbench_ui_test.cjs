@@ -137,3 +137,15 @@ test('截图标注与对比', async t => {
   await p.locator('.shot-editor input[type=range]').waitFor({timeout:4000});
   assert.deepEqual(await p.locator('.shot-editor canvas').evaluate(c => [5,250].map(x=>c.getContext('2d').getImageData(x,50,1,1).data[0])),[255,0]);
 });
+test('设备别名与收藏', async t => {
+  const p = await setup(t, {'/api/devices':[phone,{...phone,serial:'phone-2'}]});
+  await p.click('[data-local-tool=device-profiles]');
+  const row = p.locator('#device-profiles form').last();
+  await row.locator('[aria-label=别名]').fill('测试机');
+  await row.locator('[type=checkbox]').check();
+  await row.locator('button').first().click();
+  await p.reload();
+  await p.locator('#devices .device').first().waitFor({timeout:4000});
+  assert.match(await p.locator('#devices .device').first().innerText(), /★ 测试机/);
+  assert.equal(await p.locator('#global-device option').nth(1).getAttribute('value'),'phone-2');
+});

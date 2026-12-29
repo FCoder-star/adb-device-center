@@ -25,7 +25,7 @@ function syncGlobalTargets() {
   const online = state.devices.filter((device) => device.state === 'device');
   deviceSelect.innerHTML = '<option value="">选择设备</option>' + state.devices.map((device) => {
     const transport = ({ usb: 'USB', wireless: '无线', emulator: '模拟器' })[device.connectionKind] || '';
-    const name = device.deviceName || device.avdName || device.model || device.serial;
+    const name = displayDeviceName(device);
     return `<option value="${escapeHtml(device.serial)}" ${device.state === 'device' ? '' : 'disabled'}>${escapeHtml([name, transport, device.serial, device.state === 'device' ? '' : device.state].filter(Boolean).join(' · '))}</option>`;
   }).join('');
   deviceSelect.value = state.selectedSerial || '';
@@ -54,8 +54,9 @@ async function refreshDevices(snapshot) {
   const holder = $('#devices');
   holder.innerHTML = '<div class="empty">正在读取设备…</div>';
   try {
-    const [health, devices] = await Promise.all([api('/api/health'), Array.isArray(snapshot) ? snapshot : api('/api/devices')]);
+    const [health, discovered] = await Promise.all([api('/api/health'), Array.isArray(snapshot) ? snapshot : api('/api/devices')]);
     if (request !== deviceRefreshRequest) return;
+    const devices = orderDevices(discovered);
     state.devices = devices;
     $('#connection-status').classList.toggle('online', health.ready);
     const readyPlatforms = [health.platforms?.android?.ready ? 'Android' : '', health.platforms?.iosSimulator?.ready ? 'iOS Simulator' : '', health.platforms?.iosPhysical?.ready ? 'iOS 真机' : ''].filter(Boolean);
@@ -66,10 +67,10 @@ async function refreshDevices(snapshot) {
       state.selectedSerial = null; state.transferSerial = null; state.logPackage = ''; state.apps = [];
     }
     if (!state.selectedSerial && devices.some(d => d.state === "device" && d.serial === state.disconnectedSerial)) state.selectedSerial = state.disconnectedSerial;
-    if (!state.selectedSerial && !state.connectionExplicit && !state.disconnectedSerial && devices.some((device) => device.state === 'device')) state.selectedSerial = devices.find((device) => device.state === 'device').serial;
+    if (!state.selectedSerial && !state.connectionExplicit && !state.disconnectedSerial && devices.some((device) => device.state === 'device')) state.selectedSerial = discovered.find((device) => device.state === 'device').serial;
     holder.innerHTML = devices.length ? devices.map((device) => {
       const type = device.platform === 'ios' ? (device.kind === 'physical' ? 'iOS 真机' : 'iOS Simulator') : device.isEmulator ? 'Android 模拟器' : 'Android 真机';
-      const name = device.deviceName || device.avdName || device.model || device.serial;
+      const name = displayDeviceName(device);
       const connection = device.platform === 'android' ? ({ usb: 'USB', wireless: '无线', emulator: '模拟器' })[device.connectionKind] || '' : device.transport === 'wired' ? '有线' : device.transport || '';
       return `<button class="device ${device.serial === state.selectedSerial ? 'active' : ''}" data-serial="${escapeHtml(device.serial)}"><strong>${escapeHtml(name)}${connection ? ` · ${escapeHtml(connection)}` : ''}</strong><small>${type} · ${escapeHtml(device.osVersion || device.androidVersion || '版本未知')} · ${escapeHtml(device.state)}<br>${escapeHtml(device.serial)}</small></button>`;
     }).join('') : '<div class="empty">暂无设备连接</div>';
