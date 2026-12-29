@@ -81,3 +81,76 @@ benchTool('apk-info', '应用详情与提取', '从顶部选择目标应用。�
     }
   });
 });
+
+function benchButton(parent, label, click) {
+  const button = document.createElement('button');
+  button.className = 'button';
+  button.type = 'button';
+  button.textContent = label;
+  button.onclick = click;
+  parent.append(button);
+  return button;
+}
+
+benchTool('explorer', '文件管理器', '浏览共享存储。点文件名下载，目录仅在为空时可删除。', (body, send, status) => {
+  const base = '/api/devices/' + encodeURIComponent(state.selectedSerial) + '/files/';
+  function openDir(dir, params = {}) {
+    send('explorer', {dir,...params}, ({entries,parent}) => {
+      body.innerHTML = '<div class="bench-row"><code></code><input type="search" placeholder="筛选文件"><input type="file" hidden></div>';
+      const bar = body.firstChild;
+      bar.querySelector('code').textContent = dir;
+      if (parent) benchButton(bar, '上一级', () => openDir(parent));
+      benchButton(bar, '新建文件夹', () => {
+        const name = prompt('新文件夹名称');
+        if (name) openDir(dir, {op:'mkdir', name});
+      });
+      const picker = bar.querySelector('[type=file]');
+      benchButton(bar, '上传', () => picker.click());
+      picker.onchange = async () => {
+        const file = picker.files[0];
+        if (!file || (entries.some(e => e.name === file.name) && !confirm('覆盖 ' + file.name + '？'))) return;
+        status.textContent = '上传中…';
+        body.inert = true;
+        try {
+          await api(base + 'push', {method:'POST', headers:{'X-Remote-Path-Encoded':encodeURIComponent(dir + '/' + file.name)}, body:file});
+          body.inert = false;
+          openDir(dir);
+        } catch (e) { status.textContent = e.message; body.inert = false; }
+      };
+      const list = document.createElement('div');
+      list.className = 'bench-body';
+      body.append(list);
+      const filter = bar.querySelector('[type=search]');
+      filter.oninput = () => {
+        list.replaceChildren();
+        for (const {name,path,isDirectory} of entries) {
+          if (!name.toLowerCase().includes(filter.value.toLowerCase())) continue;
+          const row = document.createElement('div');
+          row.className = 'bench-row';
+          benchButton(row, (isDirectory ? '▸ ' : '↓ ') + name, async () => {
+            if (isDirectory) return openDir(path);
+            try {
+              status.textContent = '下载中…';
+              const response = await fetch(base + 'pull?' + new URLSearchParams({path}));
+              if (!response.ok) throw new Error(await readErrorMessage(response,'下载失败'));
+              const blob = await response.blob();
+              if (row.isConnected) await saveBlobDownload(blob, name);
+              status.textContent = '';
+            } catch (e) { status.textContent = e.message; }
+          });
+          benchButton(row, '重命名', () => {
+            const to = prompt('新名称', name);
+            if (to && to !== name) openDir(dir, {op:'rename',name,to});
+          });
+          benchButton(row, '删除', () => {
+            if (confirm('永久删除 ' + path + '？无法撤销。')) openDir(dir, {op:isDirectory?'rmdir':'delete',name});
+          });
+          list.append(row);
+        }
+        if (!list.childElementCount) list.textContent = entries.length ? '无匹配结果' : '空目录';
+      };
+      filter.oninput();
+    });
+  }
+  openDir('/sdcard');
+});

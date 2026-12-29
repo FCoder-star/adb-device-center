@@ -117,6 +117,10 @@ Future<Map<String, Object?>> _listFiles(
   final directory = _validateDownloadDirectory(
     request.uri.queryParameters['path'],
   );
+  return _androidEntries(serial, directory);
+}
+
+Future<Map<String, Object?>> _androidEntries(String serial, String directory) async {
   final adb = await _requireAdb();
   final result = await _run(adb, [
     '-s',

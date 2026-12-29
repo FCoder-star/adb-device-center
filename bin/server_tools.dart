@@ -88,6 +88,27 @@ Future<Object> _workbench(Map<String, dynamic> body) async {
         if (value != null) fields[entry.value] = value;
       }
       return {'fields': fields, 'paths': paths};
+    case 'explorer':
+      final dir = _validateDownloadDirectory(body['dir'] as String);
+      String child(String key) {
+        final name = body[key] as String;
+        if (name.trim().isEmpty || name == '.' || name.contains('/'))
+          throw ArgumentError('请输入合法文件名');
+        final path = '$dir/$name';
+        _validateDownloadPath(path);
+        return _shellQuote(path);
+      }
+      final command = switch (body['op']) {
+        'mkdir' => 'mkdir ${child("name")}',
+        'rename' =>
+          'test ! -e ${child("to")} && mv -n ${child("name")} ${child("to")}',
+        'delete' => 'rm ${child("name")}',
+        'rmdir' => 'rmdir ${child("name")}',
+        null => null,
+        _ => throw ArgumentError('不支持该文件操作'),
+      };
+      if (command != null) await run(['shell', command]);
+      return _androidEntries(serial, dir);
     // commands
     default:
       throw ArgumentError('未知操作');

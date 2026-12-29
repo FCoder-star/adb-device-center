@@ -32,3 +32,10 @@ test('应用详情与提取', async t => {
   await p.locator('#app-tab-apk-info').getByText('提取 APK', { exact:true }).first().waitFor({timeout:3000});
   assert.ok(await p.locator("#app-tab-apk-info").isVisible());
 });
+test('文件管理器', async t => {
+  const p = await setup(t, {'/api/devices':[phone], '/api/workbench':{entries:[{name:'Download',isDirectory:true,path:'/sdcard/Download'}]}});
+  await p.evaluate(() => { showAppDebug(); selectAppTab('explorer'); });
+  await p.locator('#app-tab-explorer').getByText('▸ Download', { exact:true }).first().waitFor({timeout:3000});
+  await p.fill('#app-tab-explorer input[type=search]', 'missing');
+  assert.match(await p.innerText('#app-tab-explorer'), /无匹配/);
+});
