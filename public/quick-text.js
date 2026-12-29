@@ -129,22 +129,60 @@
     } catch (_) { $('#quick-text-status').textContent = '保存失败，修改仍在编辑器中，请检查服务后重试。'; }
     finally { controls.forEach((control) => { control.disabled = false; }); }
   };
-  $('#text-input-form').onsubmit = async (event) => {
-    event.preventDefault();
-    if (!state.selectedSerial) return;
-    const request = beginTargetRequest('input-text');
-    const sensitive = sensitiveInput;
-    const output = $('#text-input-output');
-    try {
-      const result = await api(`/api/devices/${encodeURIComponent(request.serial)}/input-text`, { method: 'POST', signal: request.signal, body: JSON.stringify({ text: $('#device-input-text').value }) });
-      if (!request.current()) return;
-      output.textContent = result.requiresAdbKeyboard
-        ? '发送 Unicode 文本需要设备安装 ADB Keyboard；也可使用 scrcpy 剪贴板粘贴。'
-        : sensitive ? (result.success ? '敏感内容已发送到当前焦点输入框。' : '发送失败，敏感内容已隐藏。')
-        : `${result.command}\n\n${result.success ? `已通过 ${result.method} 发送到当前焦点输入框。` : '发送失败。'}\n${result.stdout || result.stderr || ''}`;
-    } catch (error) { if (request.current()) output.textContent = sensitive ? '发送失败，敏感内容已隐藏。' : error.message; }
+  const direct = $('#adb-direct');
+  const field = $('#adb-direct-text');
+  const status = $('#adb-direct-status');
+  const hint = status.textContent;
+  const buttons = [direct.querySelector('button'), $('#text-input-form button[type="submit"]')];
+  const canSend = () => selectedDevice()?.state === 'device' && !isIosDevice() && hasCapability('inputText');
+  const setBusy = (busy) => buttons.forEach((button) => { button.disabled = busy; });
+
+  field.oninput = () => {
+    status.textContent = /[^ -~]/.test(field.value) ? '中文和 Emoji 需在手机上切换到 ADB Keyboard' : hint;
   };
+
+  async function sendText(event) {
+    event.preventDefault();
+    const quick = event.currentTarget === direct;
+    const sensitive = !quick && sensitiveInput;
+    const input = quick ? field : $('#device-input-text');
+    const output = quick ? status : $('#text-input-output');
+    const text = input.value;
+    if (!canSend() || !text || buttons.some((button) => button.disabled)) return;
+    if (text.includes('%s')) {
+      output.textContent = 'ADB 会将 %s 转为空格，请改用剪贴板粘贴。';
+      return;
+    }
+    const request = beginTargetRequest('input-text');
+    setBusy(true);
+    output.textContent = '正在发送…';
+    try {
+      const result = await api(`/api/devices/${encodeURIComponent(request.serial)}/input-text`, {
+        method: 'POST', signal: request.signal, body: JSON.stringify({ text }),
+      });
+      if (!request.current()) return;
+      if (result.requiresAdbKeyboard) {
+        output.textContent = '请在手机上安装、启用并切换到 ADB Keyboard 后重试。';
+      } else if (!result.success) {
+        output.textContent = '发送失败，请检查手机连接和输入权限。';
+      } else {
+        output.textContent = quick ? '已发送，请在手机上确认输入结果。'
+          : sensitive ? '敏感内容已发送到当前焦点输入框。'
+          : `${result.command}\n\n已通过 ${result.method} 发送到当前焦点输入框。\n${result.stdout || ''}`;
+        if (quick && input.value === text) input.value = '';
+      }
+    } catch (_) {
+      if (request.current()) output.textContent = '发送失败，请检查设备和本地服务。';
+    } finally {
+      if (request.current()) setBusy(false);
+    }
+  }
+  direct.onsubmit = sendText;
+  $('#text-input-form').onsubmit = sendText;
   onTargetChange(() => {
+    setBusy(false);
+    field.value = '';
+    status.textContent = hint;
     $('#device-input-text').value = '';
     $('#text-input-output').textContent = '目标已切换，请重新选择文本。';
     setSensitive(false);

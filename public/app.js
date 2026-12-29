@@ -20,6 +20,7 @@ function syncGlobalTargets() {
     renderLogPackageOptions();
     $('#app-target-package').disabled = true;
   }
+  $('#adb-direct').classList.toggle('hidden', selectedDevice()?.state !== 'device' || isIosDevice() || !hasCapability('inputText'));
   const deviceSelect = $('#global-device');
   const online = state.devices.filter((device) => device.state === 'device');
   deviceSelect.innerHTML = '<option value="">选择设备</option>' + state.devices.map((device) => {

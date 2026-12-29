@@ -1960,3 +1960,16 @@ body {
   46% { opacity: .46; }
   70% { opacity: .7; }
 }
+
+#adb-direct {
+  display: grid;
+  gap: 8px;
+  margin: 12px 2px 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+#adb-direct label { color: var(--text-strong); font-size: 12px; font-weight: 600; }
+.adb-direct-row { display: flex; gap: 6px; }
+#adb-direct-text { flex: 1; min-width: 0; width: 100%; padding: 8px; font-size: 13px; }
+.adb-direct-row .button { flex: none; padding: 7px 12px; font-size: 12px; }
+#adb-direct-status { font-size: 11px; line-height: 1.5; color: var(--muted); }

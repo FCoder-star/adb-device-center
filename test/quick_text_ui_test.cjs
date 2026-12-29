@@ -62,3 +62,47 @@ test('local presets can be edited and sensitive values remain masked during inpu
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('sidebar sends single-line text to the selected Android device only', async () => {
+  const { browser, page, url } = await browserFixture();
+  try {
+    const sent = [];
+    const devices = ['android', 'android', 'ios'].map((platform, i) => ({
+      serial: 'phone-' + i, platform, state: 'device', capabilities: { apps: false },
+    }));
+    await page.route('**/api/**', async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      let data = [];
+      if (path === '/api/devices') data = devices;
+      if (path === '/api/health') data = { ready: true };
+      if (path === '/api/catalog') data = { commands: [] };
+      if (path === '/api/local/quick-text') data = { groups: [] };
+      if (path.endsWith('/input-text')) {
+        sent.push([path, request.method(), request.postDataJSON()]);
+        data = sent.length === 1 ? { success: true } : { requiresAdbKeyboard: true };
+      }
+      await route.fulfill({ json: data });
+    });
+    await page.goto(url);
+    const field = page.locator('#adb-direct-text');
+    const text = " a b & ' $ ;  ";
+    await field.fill(text);
+    await field.press('Enter');
+    await page.getByText('已发送，请在手机上确认输入结果。').waitFor();
+    assert.equal(await field.inputValue(), '');
+    await field.fill('draft');
+    await page.selectOption('#global-device', 'phone-1');
+    assert.equal(await field.inputValue(), '');
+    await field.fill('你好 👋');
+    await page.click('#adb-direct button');
+    await page.getByText(/请在手机上安装、启用并切换/).waitFor();
+    assert.equal(await field.inputValue(), '你好 👋');
+    await page.selectOption('#global-device', 'phone-2');
+    await field.waitFor({ state: 'hidden' });
+    assert.deepEqual(sent, [
+      ['/api/devices/phone-0/input-text', 'POST', { text }],
+      ['/api/devices/phone-1/input-text', 'POST', { text: '你好 👋' }],
+    ]);
+  } finally { await browser.close(); }
+});
