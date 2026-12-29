@@ -94,3 +94,10 @@ test('应用设置中心', async t => {
   await p.getByText('恢复默认',{exact:true}).click();
   assert.ok(await p.evaluate(() => discoveryTimer > 0));
 });
+test('实时性能监测', async t => {
+  const p = await setup(t, {'/api/devices':[phone], '/api/workbench':{cpu:12,memory:48,temperature:33,battery:60}});
+  await p.evaluate(() => { showAppDebug(); selectAppTab('performance'); });
+  await p.locator('#app-tab-performance').getByText('12.0%', { exact:true }).first().waitFor({timeout:3000});
+  await p.getByText('暂停采样').click();
+  assert.ok(await p.getByText('继续采样').isVisible());
+});

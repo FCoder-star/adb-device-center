@@ -237,6 +237,26 @@ Future<Object> _workbench(Map<String, dynamic> body) async {
         }
       }
       return fields;
+    case 'performance':
+      final stats = await run([
+        'shell',
+        'dumpsys cpuinfo; cat /proc/meminfo; dumpsys battery',
+      ]);
+      double? number(String pattern) => double.tryParse(
+        RegExp(pattern, multiLine: true).firstMatch(stats)?[1] ?? '',
+      );
+      final total = number(r'MemTotal:\s+(\d+)');
+      final available = number(r'MemAvailable:\s+(\d+)');
+      return {
+        'cpu': number(r'^\s*([\d.]+)% TOTAL'),
+        'memory': total != null && total > 0 && available != null
+            ? 100 * (1 - available / total)
+            : null,
+        'temperature': number(r'temperature:\s*(-?\d+)') == null
+            ? null
+            : number(r'temperature:\s*(-?\d+)')! / 10,
+        'battery': number(r'level:\s*(\d+)'),
+      };
     // commands
     default:
       throw ArgumentError('未知操作');

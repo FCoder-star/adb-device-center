@@ -367,3 +367,52 @@ const preferencesDialog = localTool('center-preferences','应用设置中心',`
   save.onclick = () => persist({interval:interval.value, compact:compact.checked, reduce:reduce.checked});
   reset.onclick = () => persist({});
 }
+
+benchTool('performance', '实时性能监测', '每 3 秒读取系统统计，显示最近 60 次采样。CPU 为 Android 报告的统计窗口均值。', (body, send, status) => {
+  const samples = [];
+  let paused = false;
+  const bar = document.createElement('div');
+  bar.className = 'app-toolbar';
+  body.append(bar);
+  const pause = benchButton(bar, '暂停采样', () => {
+    paused = !paused;
+    pause.textContent = paused ? '继续采样' : '暂停采样';
+  });
+  benchButton(bar, '导出 CSV', () => {
+    const rows = samples.map(s => [s.time,s.cpu,s.memory,s.temperature,s.battery].join(','));
+    saveBlobDownload(new Blob([['UTC,CPU %,RAM %,Temperature C,Battery %',...rows].join('\n')],{type:'text/csv'}),'performance.csv');
+  });
+  const charts = Object.entries({cpu:'CPU',memory:'内存',temperature:'电池温度',battery:'电量'}).map(([key,title]) => {
+    const row = document.createElement('div');
+    row.className = 'bench-row';
+    row.innerHTML = `<span>${title}</span><code>—</code><canvas width="600" height="96" style="width:55%;height:76px"></canvas>`;
+    body.append(row);
+    return {key,row};
+  });
+  async function sample() {
+    if (!body.isConnected || body.closest('.hidden')) return;
+    if (!paused && !document.hidden) await send('performance', {}, data => {
+      samples.push({...data,time:new Date().toISOString()});
+      if (samples.length > 60) samples.shift();
+      status.textContent = '最近更新 ' + new Date().toLocaleTimeString();
+      for (const {key,row} of charts) {
+        row.querySelector('code').textContent = data[key] == null ? '不可用' : data[key].toFixed(1) + (key === 'temperature' ? ' °C' : '%');
+        const ctx = row.querySelector('canvas').getContext('2d');
+        ctx.clearRect(0,0,600,96);
+        ctx.strokeStyle = ctx.fillStyle = '#ffbe65';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        samples.forEach((s,i) => {
+          if (s[key] == null) return;
+          const x = 4 + i * 10, y = 92 - Math.min(100, Math.max(0,s[key])) * .88;
+          if (samples[i-1]?.[key] == null) ctx.moveTo(x,y);
+          else ctx.lineTo(x,y);
+          ctx.fillRect(x-2,y-2,4,4);
+        });
+        ctx.stroke();
+      }
+    });
+    setTimeout(sample, 3000);
+  }
+  sample();
+});
