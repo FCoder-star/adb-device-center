@@ -673,7 +673,7 @@ async function editScreenshot(shot) {
 }
 
 const profileDialog = localTool('device-profiles','设备别名与收藏','');
-$('#devices').after($('[data-local-tool=device-profiles]'));
+$('#device-actions').append($('[data-local-tool=device-profiles]'));
 $('[data-local-tool=device-profiles]').onclick = () => {
   renderDeviceProfiles();
   profileDialog.showModal();

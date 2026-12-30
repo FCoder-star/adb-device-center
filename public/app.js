@@ -22,16 +22,25 @@ function syncGlobalTargets() {
     $('#app-target-package').disabled = true;
   }
   const deviceSelect = $('#global-device');
-  const online = state.devices.filter((device) => device.state === 'device');
-  deviceSelect.innerHTML = '<option value="">选择设备</option>' + state.devices.map((device) => {
-    const transport = ({ usb: 'USB', wireless: '无线', emulator: '模拟器' })[device.connectionKind] || '';
+  const options = $('#device-options');
+  options.replaceChildren();
+  for (const device of state.devices) {
+    const transport = ({ usb: 'USB', wireless: '无线', emulator: '模拟器' })[device.connectionKind];
+    const platform = device.platform === 'ios' ? (device.kind === 'physical' ? 'iOS' : 'iOS Simulator') : 'Android';
     const name = displayDeviceName(device);
-    return `<option value="${escapeHtml(device.serial)}" ${device.state === 'device' ? '' : 'disabled'}>${escapeHtml([name, transport, device.serial, device.state === 'device' ? '' : device.state].filter(Boolean).join(' · '))}</option>`;
-  }).join('');
+    const parts = [name, transport, platform, device.osVersion || device.androidVersion,
+      name === device.serial ? '' : device.serial, device.state === 'device' ? '' : device.state];
+    const option = new Option(parts.filter(Boolean).join(' · '), device.serial);
+    option.disabled = device.state !== 'device';
+    options.append(option);
+  }
+  options.hidden = !state.devices.length;
   deviceSelect.value = state.selectedSerial || '';
-  deviceSelect.title = deviceSelect.selectedOptions[0]?.textContent || '选择设备';
-  deviceSelect.classList.toggle('hidden', !online.length);
-  $('#global-connect').classList.toggle('hidden', Boolean(online.length));
+  const current = selectedDevice();
+  const caption = $('#device-caption');
+  caption.textContent = current ? displayDeviceName(current) : state.devices.length ? '选择设备' : '连接设备';
+  caption.classList.toggle('online', Boolean(current));
+  deviceSelect.title = current ? deviceSelect.selectedOptions[0]?.textContent : '选择设备或管理连接';
   const ready = selectedDevice()?.state === 'device' && hasCapability('apps');
   $('#global-refresh-apps').disabled = !ready || Boolean(state.appsLoading);
   if (!ready) {
@@ -51,8 +60,6 @@ function isDeviceHomeVisible() {
 
 async function refreshDevices(snapshot) {
   const request = ++deviceRefreshRequest;
-  const holder = $('#devices');
-  holder.innerHTML = '<div class="empty">正在读取设备…</div>';
   try {
     const [health, discovered] = await Promise.all([api('/api/health'), Array.isArray(snapshot) ? snapshot : api('/api/devices')]);
     if (request !== deviceRefreshRequest) return;
@@ -68,19 +75,18 @@ async function refreshDevices(snapshot) {
     }
     if (!state.selectedSerial && devices.some(d => d.state === "device" && d.serial === state.disconnectedSerial)) state.selectedSerial = state.disconnectedSerial;
     if (!state.selectedSerial && !state.connectionExplicit && !state.disconnectedSerial && devices.some((device) => device.state === 'device')) state.selectedSerial = discovered.find((device) => device.state === 'device').serial;
-    holder.innerHTML = devices.length ? devices.map((device) => {
-      const type = device.platform === 'ios' ? (device.kind === 'physical' ? 'iOS 真机' : 'iOS Simulator') : device.isEmulator ? 'Android 模拟器' : 'Android 真机';
-      const name = displayDeviceName(device);
-      const connection = device.platform === 'android' ? ({ usb: 'USB', wireless: '无线', emulator: '模拟器' })[device.connectionKind] || '' : device.transport === 'wired' ? '有线' : device.transport || '';
-      return `<button class="device ${device.serial === state.selectedSerial ? 'active' : ''}" data-serial="${escapeHtml(device.serial)}"><strong>${escapeHtml(name)}${connection ? ` · ${escapeHtml(connection)}` : ''}</strong><small>${type} · ${escapeHtml(device.osVersion || device.androidVersion || '版本未知')} · ${escapeHtml(device.state)}<br>${escapeHtml(device.serial)}</small></button>`;
-    }).join('') : '<div class="empty">暂无设备连接</div>';
-    holder.querySelectorAll('.device').forEach((button) => button.onclick = () => chooseConnection(button.dataset.serial));
     updateDeviceOverview();
     syncGlobalTargets();
     await loadCatalog({ preserveView: !isDeviceHomeVisible() });
     if (request !== deviceRefreshRequest) return;
     if (state.selectedSerial && hasCapability('apps') && state.appsSerial !== state.selectedSerial && !state.appsLoading) await loadApps();
-  } catch (error) { if (request === deviceRefreshRequest) holder.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`; }
+  } catch (error) {
+    if (request === deviceRefreshRequest) {
+      if (!state.selectedSerial) $('#device-caption').textContent = '设备读取失败';
+      $('#global-device').title = error.message;
+      notifyFilePush(error.message);
+    }
+  }
 }
 
 function inspectionIcon(id) {
@@ -632,8 +638,15 @@ $('#app-target-package').onchange = () => {
     if (!$('#app-tab-preferences').classList.contains('hidden')) loadPreferences();
   }
 };
-$('#global-device').onchange = () => { if ($('#global-device').value) chooseConnection($('#global-device').value, false, true); };
-$('#global-connect').onclick = () => showConnections();
+$('#global-device').onchange = (event) => {
+  const picker = event.currentTarget;
+  const value = picker.value;
+  picker.value = state.selectedSerial || '';
+  if (value === '@connections') return showConnections();
+  if (value === '@emulators') return showEmulators();
+  if (value === '@profiles') return $('[data-local-tool=device-profiles]').click();
+  if (value) chooseConnection(value, false, true);
+};
 $('#welcome-connect').onclick = () => showConnections();
 $('#welcome-emulators').onclick = showEmulators;
 $('#global-refresh-apps').onclick = loadApps;

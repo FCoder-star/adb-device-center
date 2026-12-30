@@ -151,7 +151,7 @@ test('unified permission page binds targets, confirms mutations and isolates dat
     pendingApps();
     await page.waitForLoadState('networkidle');
     assert.equal(await page.locator('#app-target-package option[value="com.example.app"]').count(), 0);
-    assert.equal(await page.locator('.device.active').getAttribute('data-serial'), 'second-phone');
+    assert.equal(await page.locator('#global-device').inputValue(), 'second-phone');
     await page.locator('#global-device').selectOption('demo-phone');
     await page.locator('#app-target-package option[value="com.example.app"]').waitFor({ state: 'attached' });
     await page.locator('#show-app-debug').click();
@@ -166,10 +166,10 @@ test('unified permission page binds targets, confirms mutations and isolates dat
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     devices = [];
     await page.locator('#refresh-devices').click();
-    await page.locator('#global-connect').waitFor();
+    await page.waitForFunction(() => document.querySelector('#device-caption').textContent === '连接设备');
     assert.equal(await page.locator('#app-target-package').isDisabled(), true);
     assert.equal(await page.locator('#app-target-package').inputValue(), '');
-    await page.locator('#global-connect').click();
+    await page.selectOption('#global-device', '@connections');
     assert.equal(await page.locator('#app-tab-wireless').isVisible(), true);
     assert.equal(await page.locator('#breadcrumb-section').textContent(), 'USB / 无线连接');
     await page.screenshot({ path: '/tmp/device-center-topbar-mobile.png', fullPage: true, animations: 'disabled' });

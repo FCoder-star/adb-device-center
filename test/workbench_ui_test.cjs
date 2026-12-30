@@ -13,8 +13,7 @@ async function setup(t, data) {
   page.on('pageerror', e => console.error(e.message));
   await page.route('**/screenshot', r => r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')}));
   await page.goto(url);
-  await page.waitForSelector('#devices .empty, #devices .device', {state:'attached'});
-  await page.waitForFunction(() => !document.querySelector('#devices').innerText.includes('正在读取设备'));
+  await page.waitForFunction(() => !document.querySelector('#device-caption').innerText.includes('正在读取设备'));
   return page;
 }
 test('detect attach, avoid retarget on detach and restore original phone', async t => {
@@ -139,14 +138,14 @@ test('截图标注与对比', async t => {
 });
 test('设备别名与收藏', async t => {
   const p = await setup(t, {'/api/devices':[phone,{...phone,serial:'phone-2'}]});
-  await p.click('[data-local-tool=device-profiles]');
+  await p.selectOption('#global-device', '@profiles');
   const row = p.locator('#device-profiles form').last();
   await row.locator('[aria-label=别名]').fill('测试机');
   await row.locator('[type=checkbox]').check();
   await row.locator('button').first().click();
   await p.reload();
-  await p.locator('#devices .device').first().waitFor({timeout:4000});
-  assert.match(await p.locator('#devices .device').first().innerText(), /★ 测试机/);
+  await p.locator('#device-options option').first().waitFor({state:'attached',timeout:4000});
+  assert.match(await p.locator('#device-options option').first().textContent(), /★ 测试机/);
   assert.equal(await p.locator('#global-device option').nth(1).getAttribute('value'),'phone-2');
 });
 test('Play review distinguishes absent R8 scores and ignores short names for compliance', async t => {
@@ -210,4 +209,13 @@ test('Facebook Key Hash shows verified APK signers and clears on replacement', a
   await p.setInputFiles('#review-file',fixture);
   await p.getByText(/未取得已验证/).waitFor({timeout:5000});
   assert.equal(await p.getByText(hash,{exact:true}).count(),0);
+});
+test('top bar device dropdown preserves target during emulator management', async t => {
+  const p = await setup(t, {'/api/devices':[phone, {...phone, serial:'two', state:'offline'}]});
+  assert.equal(await p.locator('.sidebar .device-shelf').count(), 0);
+  assert.equal(await p.locator('.brand + .device-picker #global-device').count(), 1);
+  assert.equal(await p.locator('#device-options option[value=two]').isDisabled(), true);
+  await p.selectOption('#global-device', '@emulators');
+  assert.equal(await p.locator('#emulator-panel').isVisible(), true);
+  assert.equal(await p.inputValue('#global-device'), 'demo');
 });

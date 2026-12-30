@@ -5,29 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Device Center</title>
     <link rel="icon" type="image/png" href="/device-center.png" />
-    <link rel="stylesheet" href="/styles.css?v=icon-3" />
+    <link rel="stylesheet" href="/styles.css?v=device-picker-1" />
   </head>
   <body>
     <main class="app-shell">
       <header class="topbar">
         <div class="brand"><img class="mark" src="/device-center.png" width="32" height="32" alt="" /><span>Device Center</span></div>
+        <div class="device-picker">
+          <span id="device-caption" aria-hidden="true">正在读取设备…</span>
+          <select id="global-device" aria-label="当前设备">
+            <option value="" disabled>选择设备</option>
+            <optgroup label="我的设备" id="device-options"></optgroup>
+            <optgroup label="设备管理">
+              <option value="@connections">连接设备</option>
+              <option value="@emulators">模拟器管理</option>
+              <option value="@profiles">设备别名与收藏</option>
+            </optgroup>
+          </select>
+        </div>
+        <div id="device-actions" hidden>
+          <button id="show-connections" title="USB / 无线连接">连接设备</button>
+          <button id="show-emulators" title="模拟器管理">模拟器管理</button>
+        </div>
         <nav class="topbar-breadcrumb" aria-label="当前位置"><span id="breadcrumb-section">设备工作台</span><span id="breadcrumb-divider" class="hidden" aria-hidden="true">/</span><strong id="breadcrumb-page" class="hidden" aria-current="page"></strong></nav>
         <div class="topbar-targets">
-          <div class="topbar-device"><label for="global-device">当前设备</label><select id="global-device" aria-label="当前设备"><option value="">正在读取设备…</option></select><button id="global-connect" class="button hidden" type="button">连接设备</button></div>
           <div class="app-target-bar"><label for="app-target-package">目标应用</label><select id="app-target-package" disabled><option value="">请先连接设备</option></select><button id="global-refresh-apps" class="icon-button" type="button" title="刷新应用列表" aria-label="刷新目标应用列表" disabled>↻</button></div>
         </div>
         <div class="connection" id="connection-status"><span></span>正在检测本地服务</div>
         <button class="icon-button" id="refresh-devices" title="刷新设备" aria-label="刷新设备">↻</button>
       </header>
       <aside class="sidebar">
-        <section class="device-shelf" aria-label="设备连接">
-          <div class="side-label">我的设备</div>
-          <div id="devices" class="devices"><div class="empty">正在读取设备…</div></div>
-          <div class="device-shortcuts">
-            <button class="emulator-link" id="show-connections" title="USB / 无线连接"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 16a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="20" r=".8" fill="currentColor" stroke="none"/></svg>连接设备</button>
-            <button class="emulator-link" id="show-emulators" title="模拟器管理"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 5h4m-3 14h2"/></svg>模拟器</button>
-          </div>
-        </section>
         <div class="side-label side-gap hidden" id="command-side-label">检测命令</div>
         <nav id="command-list" class="command-list"></nav>
         <div class="side-label side-gap">工作台</div>
@@ -155,14 +162,14 @@
     <script src="/files.js?v=20261229-macos-1"></script>
     <script src="/logs.js?v=20261229-macos-1"></script>
     <script src="/app-data.js?v=20261016-1"></script>
-    <script src="/app.js?v=adb-menu-2"></script>
+    <script src="/app.js?v=device-picker-1"></script>
     <script src="/quick-text.js?v=adb-menu-2"></script>
     <script src="/scrcpy.js?v=20261229-macos-1"></script>
     <script src="/android-tools.js?v=20261229-macos-1"></script>
     <script src="/wireless.js?v=20260923-topbar-1"></script>
     <script src="/app-permissions.js?v=20260923-shortcuts-2"></script>
     <script src="/test-workflow.js?v=20260923-sidebar-1"></script>
-    <script src="/workbench.js"></script>
+    <script src="/workbench.js?v=device-picker-1"></script>
     <script src="/play-review.js"></script>
     <script src="/certificate-viewer.js"></script>
   </body>
