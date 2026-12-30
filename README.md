@@ -1,8 +1,8 @@
 # Device Center
 
-在电脑上连接 Android 设备、检查安装包、调试应用并导出问题现场。可以运行 macOS 桌面应用，也可以从源码启动本地网页。**查看签名、获取 Facebook Key Hash 和检查安装包均无需连接手机。**
+在电脑上连接 Android / iOS 模拟器设备、检查双端安装包、调试应用、反混淆崩溃堆栈并导出问题现场。可以运行 macOS 桌面应用，也可以从源码启动本地网页。**查看签名、获取 Facebook Key Hash、检查 APK / AAB / IPA 安装包与 ProGuard / R8 堆栈反混淆均无需连接手机。**
 
-[快速开始](#快速开始) · [签名文件查看](#签名文件查看) · [Facebook Key Hash](#facebook-登录-key-hash) · [Google Play 提审检查](#google-play-提审检查) · [设备与应用调试](#设备与应用调试) · [本地打包](#本地打包) · [常见问题](#常见问题)
+[快速开始](#快速开始) · [签名文件查看](#签名文件查看) · [Google Play 提审检查](#google-play-提审检查) · [iOS IPA 体检](#ios-ipa-体检) · [崩溃与 ANR 反混淆](#崩溃与-anr-反混淆) · [设备与应用调试](#设备与应用调试) · [本地打包](#本地打包) · [常见问题](#常见问题)
 
 ![Device Center 首页，右侧展示连接设备与模拟器入口](docs/images/welcome.png)
 
@@ -16,7 +16,7 @@
 
 在 macOS 13 或更高版本上，打开与芯片架构匹配的 DMG，将 **Device Center.app** 拖入「应用程序」后启动。Universal 包同时支持 Apple Silicon 和 Intel。桌面包自带本地服务，运行时无需安装 Dart。是否附带 adb 和 scrcpy 取决于打包选项。
 
-- **检查安装包**：打开「应用调试 → Google Play 提审检查」，选择一个 APK 或 AAB。
+- **检查安装包**：打开「应用调试 → Google Play 提审检查」拖入 APK / AAB，或打开「应用调试 → iOS IPA 体检」直接拖入 `.ipa`。
 - **连接 Android**：开启开发者选项和 USB 调试，插入数据线，在手机上确认电脑的调试授权。也可打开「连接设备」进行无线配对。
 - **没有真机**：打开「模拟器管理」，启动已配置的 Android AVD 或 iOS Simulator。
 
@@ -36,15 +36,17 @@ dart run bin/server.dart
 
 | 功能 | 所需工具 |
 | --- | --- |
-| Android 真机、无线调试 | [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 中的 adb |
+| Android 真机、无线调试、崩溃拉取 | [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 中的 adb |
 | Android 模拟器 | Android Emulator、系统镜像和已创建的 AVD |
 | 签名文件查看 | 完整 JDK 17 或更高版本，可用 `JAVA_HOME` 指定 JDK 根目录 |
 | APK 清单、签名与 Facebook Key Hash | Android SDK Build-Tools 中的 aapt2、apksigner，以及 JDK 中的 keytool |
 | AAB 清单、通用 APK 转换 | Java 17+、[bundletool](https://github.com/google/bundletool) 和 unzip。转换安装另需调试密钥 |
+| SQLite 数据库只读查看 | `sqlite3` 命令行工具（macOS 默认内置 `/usr/bin/sqlite3`），目标 Android 应用需为 `debuggable` |
+| iOS IPA 体检、ProGuard/R8 反混淆 | 无需额外外部工具（内置纯 Dart 解析器，离线可用） |
 | Android 投屏 | [scrcpy](https://github.com/Genymobile/scrcpy) 2.0+，也可在投屏页安装 |
 | iOS 模拟器与真机识别 | macOS、完整 Xcode、对应的 Simulator 运行时或已配对真机 |
 
-可通过 `DEVICE_CENTER_ADB`、`DEVICE_CENTER_SCRCPY` 和 `BUNDLETOOL_JAR` 指定工具位置。缺少某个平台的工具时，其他平台仍可使用。
+可通过 `DEVICE_CENTER_ADB`、`DEVICE_CENTER_SCRCPY`、`DEVICE_CENTER_SQLITE3` 和 `BUNDLETOOL_JAR` 指定工具位置。缺少某个平台的工具时，其他平台仍可使用。
 
 ## 本地打包
 
@@ -146,11 +148,47 @@ bash macos/scripts/build_macos_app.sh --arch host --bundle-tools --skip-dmg && o
 
 检查规则随代码发布，无法保证与之后更新的政策或实际提审结果完全一致。
 
+### 版本对比与可分享报告
+
+每次在「Google Play 提审检查」完成分析后，工作台会自动在本地保留最近检查快照，也支持点击「导入基线 JSON」载入之前导出的 `play-review.json`：
+
+- **自动版本对比**：展示与基线版本的安装包体积增减、未压缩 DEX 变化、`targetSdk` / Play Billing 变动、16 KB 需排查 SO 数量变化，以及新增/移除的敏感权限与第三方 SDK。
+- **一键分享与归档**：支持「复制 Markdown」（可直接粘贴到飞书、钉钉或 GitHub PR）、「导出 Markdown」、「导出 HTML 报告」（完全离线自包含，支持打印）以及「导出 JSON」（可用于下次版本基线对比）。
+
+## iOS IPA 体检
+
+[![iOS IPA 离线体检界面，展示应用信息、描述文件有效期与 UDID 核对](docs/images/ipa-review.png)](docs/images/ipa-review.png)
+
+打开左侧「应用调试 → iOS IPA 体检」，或直接把 `.ipa` 文件拖到页面任意位置（最大 1 GiB）。所有解析均在本机完成，**无需连接手机，也不依赖 macOS `plutil`**。
+
+| 检查项 | 说明 |
+| --- | --- |
+| 基础信息 (`Info.plist`) | 自动兼容二进制 `bplist00` 与 XML plist，读取 Bundle ID、显示名、版本号 / Build、最低 iOS 版本、支持设备（iPhone / iPad）、URL Schemes 及 `NSAppTransportSecurity`（提示是否放行 `NSAllowsArbitraryLoads`） |
+| 描述文件 (`embedded.mobileprovision`) | 自动判定分发类型（Development / Ad Hoc / Enterprise / App Store）、显示开发团队、App ID、关键 Entitlements 与过期倒计时预警 |
+| UDID 白名单核对 | 展开查看完整测试设备 UDID 列表；在顶部搜索框输入或粘贴测试机 UDID，可立即核对该设备是否已打包进当前 IPA |
+| 隐私权限描述 | 汇总全部 `NS*UsageDescription` 键与对应提示文案，标出空文案风险 |
+| 包体积分析 | 区分「包内占用」与「解压后大小」，按可执行文件/Frameworks、资源图片、多语言、媒体字体等分类展示占比与最大文件 Top 10 |
+
+支持一键「复制 Markdown」或「导出 JSON」归档。
+
+## 崩溃与 ANR 反混淆
+
+[![崩溃与 ANR 历史拉取及 ProGuard/R8 反混淆结果](docs/images/crash-retrace.png)](docs/images/crash-retrace.png)
+
+打开左侧「应用调试 → 崩溃与 ANR」，无需提前开启 Logcat 即可回溯设备上的历史异常：
+
+1. **拉取设备记录**：连接 Android 设备后点击「拉取设备记录」，从系统 DropBox 读取最近的 `data_app_crash` 与 `data_app_anr`，支持按类型和包名/关键词筛选；点击左侧条目即自动载入完整堆栈。
+2. **离线反混淆**：也可不连手机，直接在右侧粘贴混淆堆栈并导入 ProGuard / R8 生成的 `mapping.txt`（最大 30 MiB），点击「反混淆还原」即可还原类名、方法名、行号偏移及 R8 内联多帧，支持一键复制或导出 `.txt`。
+
 ## 设备与应用调试
 
 | 设备检测 | APK 管理 |
 | --- | --- |
 | [![处理器、内存、电池、屏幕和存储信息](docs/images/inspection.png)](docs/images/inspection.png) | [![解析、安装和管理 Android 应用](docs/images/debug.png)](docs/images/debug.png) |
+
+| SQLite 数据库（只读） | 文件管理器 |
+| --- | --- |
+| [![debuggable 应用 SQLite 数据库表结构与分页查看](docs/images/sqlite-viewer.png)](docs/images/sqlite-viewer.png) | [![浏览共享存储目录和上传文件](docs/images/files.png)](docs/images/files.png) |
 
 ### 导航与目标选择
 
@@ -170,10 +208,10 @@ Android 11 及以上可以无线连接。让电脑和手机处于同一局域网
 | 安装或对比 | 「应用调试 → APK 管理」先核对设备、版本和签名，再确认安装。「两份 APK 对比」可离线比较版本、权限、ABI 和签名等差异 |
 | 备份应用 | 「应用详情与提取」查看 SDK、版本和安装信息。仅提取有权备份的用户安装包，拆分 APK 需逐个保存，备份不含应用数据 |
 | 定位页面 | 「当前页面 Activity」复制包名和组件。「UI 布局检查器」可点选截图或搜索资源 ID，仅能看到无障碍树公开的控件 |
-| 复现操作 | 「自动化测试」在工作台截图上点击、长按或滑动，可加入导航键、定时等待与基于无障碍树的「等待控件」步骤。脚本支持保存到本机及 JSON 导入导出；回放失败时会自动截取失败现场 |
+| 复现操作 | 「自动化测试」在工作台截图上点击、长按或滑动，可加入导航键、定时等待与基于无障碍树的「等待控件」步骤（可配置超时与出现后自动点击）。脚本支持保存到本机（`.device-center/local/automation-scripts.json`）及 JSON 导入导出；回放失败时会自动截取并展示失败现场截图 |
 | 采集问题 | 「实时 Logcat」按应用、级别和关键字筛选。「导出问题现场」可开始复现，操作后结束并导出 ZIP。「崩溃与 ANR」可从设备 DropBox 拉取历史崩溃/ANR，并支持离线导入 ProGuard/R8 `mapping.txt` 反混淆堆栈 |
 | 检查 iOS 包 | 「iOS IPA 体检」无需连接手机，拖入 `.ipa` 即可离线查看 `Info.plist`、描述文件过期时间与分发类型、UDID 测试设备白名单、隐私权限与包体积分布 |
-| 查看资源与数据 | 「应用数据 → 实时性能监测」每 3 秒采集 CPU、内存、电量与电池温度，可导出 CSV。「SQLite 数据库」可通过 `run-as` 只读查看 debuggable 应用的表结构、分页数据并导出 `.db` / CSV |
+| 查看资源与数据 | 「应用数据 → 实时性能监测」每 3 秒采集 CPU、内存、电量与电池温度，可导出 CSV。「SQLite 数据库」通过 `run-as` 只读拉取 debuggable 应用的 `databases/`（自动包含 `-wal`/`-shm`），支持查看表结构、分页数据（BLOB 安全占位）及导出 `.db` / CSV |
 | 管理权限 | 「权限与重置」支持授权、撤销和重置权限申请。**清除数据并重启会永久删除应用本地数据**，请先确认序列号和包名 |
 | 投屏与录制 | 「设备操控 → 屏幕投屏」始终可见，选中在线 Android 设备后可启动独立 scrcpy 窗口、截图和录屏。截图历史可画框、自由标注、撤销、滑动对比同尺寸截图并导出 PNG |
 | 调整系统 | 「系统参数快捷调节」可改动画、字体、触摸显示和休眠时间。更改会保留在手机上，部分厂商限制写入 |
