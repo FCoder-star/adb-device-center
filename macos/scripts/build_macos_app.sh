@@ -111,17 +111,12 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources/tools"
 echo "==> Copying Info.plist and web assets"
 cp "$ROOT/macos/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
 # Let macOS encode the small Finder representations before signing the bundle.
-ICON_PATH="$APP_BUNDLE/Contents/Resources/DeviceCenter.icns"
+ICON_FILE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$APP_BUNDLE/Contents/Info.plist")"
+ICON_PATH="$APP_BUNDLE/Contents/Resources/$ICON_FILE"
 iconutil -c icns "$ROOT/macos/Resources/DeviceCenter.iconset" -o "$ICON_PATH"
 iconutil -c iconset "$ICON_PATH" -o "$WORK_DIR/verified.iconset"
-for size in 16 32; do
-  for suffix in "" "@2x"; do
-    test -s "$WORK_DIR/verified.iconset/icon_${size}x${size}${suffix}.png" || {
-      echo "Missing Finder icon: ${size}x${size}${suffix}" >&2
-      exit 1
-    }
-  done
-done
+swift "$ROOT/macos/scripts/verify_small_icons.swift" \
+  "$ROOT/macos/Resources/DeviceCenter.iconset" "$WORK_DIR/verified.iconset"
 /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion $MIN_MACOS" "$APP_BUNDLE/Contents/Info.plist" >/dev/null
 cp -R "$ROOT/public" "$APP_BUNDLE/Contents/Resources/public"
 
@@ -351,6 +346,8 @@ echo "==> Testing signed server on $HOST_ARCH"
   exit 1
 )
 
+# Refresh the bundle timestamp without modifying any signed contents.
+touch "$APP_BUNDLE"
 if [[ "$SKIP_DMG" -eq 0 ]]; then
   DMG_SUFFIX="$([[ "$ARCH_MODE" == "universal" ]] && echo "Universal" || echo "$HOST_ARCH")"
   DMG_PATH="$OUTPUT_DIR/Device-Center-macOS-${DMG_SUFFIX}.dmg"

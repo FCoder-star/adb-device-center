@@ -9,7 +9,7 @@
   <key>CFBundleExecutable</key>
   <string>DeviceCenter</string>
   <key>CFBundleIconFile</key>
-  <string>DeviceCenter.icns</string>
+  <string>DeviceCenterAppIcon.icns</string>
   <key>CFBundleIdentifier</key>
   <string>com.fcoder.device-center</string>
   <key>CFBundleInfoDictionaryVersion</key>
@@ -21,7 +21,7 @@
   <key>CFBundleShortVersionString</key>
   <string>1.0.0</string>
   <key>CFBundleVersion</key>
-  <string>1</string>
+  <string>2</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.developer-tools</string>
   <key>LSMinimumSystemVersion</key>

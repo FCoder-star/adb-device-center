@@ -64,7 +64,7 @@ bash macos/scripts/build_macos_app.sh --arch host --bundle-tools && open dist/ma
 | M 系列安装包（原生终端） | `Device-Center-macOS-arm64.dmg` |
 | Intel 安装包 | `Device-Center-macOS-x86_64.dmg` |
 
-构建时会用 macOS 的 `iconutil` 生成应用图标并检查 Finder 小尺寸资源。DMG 文件的自定义图标保存在本机文件系统元数据中，经浏览器下载或跨文件系统复制后可能显示为通用磁盘图标，不影响包内应用。
+构建时会用 macOS 的 `iconutil` 生成应用图标并将解码后的 16、32 像素及 Retina 图标与源图逐像素比较。DMG 文件的自定义图标保存在本机文件系统元数据中，经浏览器下载或跨文件系统复制后可能显示为通用磁盘图标，不影响包内应用。
 
 ### 只生成应用，跳过 DMG
 
@@ -198,6 +198,7 @@ iOS Simulator 支持启动与关闭、应用管理、统一日志、Deep Link、
 | AAB 能检查但无法安装 | 检查使用 base 清单。安装需要生成通用 APK，另需 Java、bundletool、unzip 和 `~/.android/debug.keystore`。调试签名可能无法覆盖正式版 |
 | 提审页缺少混淆比例 | 检查 AAB 是否包含 R8 构建统计。普通 APK 通常不含这份元数据，请进一步核对发布构建或 Play Console |
 | 双击启动脚本提示权限不足 | 在仓库根目录执行 `chmod +x start.command`，或直接用 Dart 启动 |
+| Finder 列表中的应用图标仍花屏 | 先检查新打包的 `dist/macos/Device Center.app`。如仅「应用程序」里的旧副本异常，退出应用并替换旧副本。确认 Finder 没有复制任务后，可按住 Option 右键点击 Dock 中的 Finder，选择「重新开启」 |
 | 桌面应用提示服务退出 | 核对芯片架构、系统版本与下载来源，查看 macOS 控制台中的服务日志。仅凭退出码无法确定原因 |
 
 ## 开发与验证
