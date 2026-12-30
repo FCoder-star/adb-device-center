@@ -102,9 +102,9 @@ test('top-level ADB menu sends single-line text to the selected Android device o
     const text = " a b & ' $ ;  ";
     await page.click('#show-adb-input');
     assert.equal(await field.evaluate((el) => document.activeElement === el), true);
-    assert.equal(await page.locator('[data-sidebar-group="system"] + #show-adb-input.active').count(), 1);
+    assert.equal(await page.locator('#home-menu #show-adb-input.active').count(), 1);
     assert.equal(await page.locator('#breadcrumb-section').textContent(), 'ADB 输入');
-    assert.equal(await page.locator('.sidebar-group > nav:not(.hidden)').count(), 0);
+    assert.equal(await page.locator('.sidebar-group > nav:visible').count(), 1);
     await field.fill(text);
     await field.press('Enter');
     await page.getByText('已发送，请在手机上确认输入结果。').waitFor();

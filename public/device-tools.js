@@ -47,7 +47,7 @@ function renderCommand() {
     button.classList.toggle('active', selected);
     button.setAttribute('aria-current', selected ? 'page' : 'false');
   });
-  $('#welcome').classList.add('hidden'); $('#device-command-home').classList.add('hidden'); $('#emulator-panel').classList.add('hidden'); $('#app-debug-panel').classList.add('hidden'); collapseSidebarGroups(); $('#command-panel').classList.remove('hidden');
+  $('#welcome').classList.add('hidden'); $('#device-command-home').classList.add('hidden'); $('#emulator-panel').classList.add('hidden'); $('#app-debug-panel').classList.add('hidden'); $('#command-panel').classList.remove('hidden');
   setTopbarBreadcrumb(isIosDevice() ? '设备信息' : '硬件检测', command.title);
   $('#command-category').textContent = command.category; $('#command-title').textContent = command.title; $('#command-description').textContent = command.description;
   $('#command-text').value = command.displayCommand; $('#command-state').textContent = state.selectedSerial ? '准备就绪' : '等待选择设备';

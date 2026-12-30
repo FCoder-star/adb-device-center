@@ -167,7 +167,7 @@ test('设备别名与收藏', async t => {
 });
 test('Play review distinguishes absent R8 scores and ignores short names for compliance', async t => {
   const p = await setup(t, {'/api/packages/play-review':{warnings:[],package:'demo',target:'35',billing:['8.1.0'],dexBytes:45900000,dexCount:5,r8:{obfuscation:41,shrinking:0},classes:50,short:49}});
-  await p.click('#show-app-debug');
+  await p.click('#rail-debug');
   await p.click('[data-side-app-tab=play-review]');
   await p.setInputFiles('#review-file',{name:'demo.aab',mimeType:'application/octet-stream',buffer:Buffer.from('fixture')});
   await p.getByText('41%',{exact:true}).waitFor({timeout:5000});
@@ -184,7 +184,7 @@ test('Play review displays six package checks and changes size basis', async t =
     sizes:{file:150,packed:{groups:{图片:100,其他:50},total:150,largest:[]},size:{groups:{图片:300},total:300,largest:[]}},
     signing:{status:'APK 验签通过',schemes:{V4:'未提供 .idsig'}},manifest:[{key:'debuggable',value:'true',review:true,note:'检查'}]};
   const p=await setup(t,{'/api/packages/play-review':data});
-  await p.click('#show-app-debug');
+  await p.click('#rail-debug');
   await p.click('[data-side-app-tab=play-review]');
   await p.setInputFiles('#review-file',{name:'sample.apk',mimeType:'application/octet-stream',buffer:Buffer.from('fixture')});
   await p.waitForSelector('#review-results details');
@@ -242,7 +242,7 @@ test('top bar device dropdown preserves target during emulator management', asyn
 });
 test('review controls align and the themed picker supports mouse and keyboard', async t => {
   const p = await setup(t, {'/api/devices':[phone]});
-  await p.click('#show-app-debug');
+  await p.click('#rail-debug');
   await p.click('[data-side-app-tab=play-review]');
   const row = p.locator('#app-tab-play-review > .bench-row > *');
   assert.deepEqual(await row.evaluateAll(items => items.map(item => item.offsetHeight)), [32, 32, 32]);
@@ -272,7 +272,7 @@ test('signing files open in the workspace from a drop or Play review', async t =
     document.dispatchEvent(new DragEvent('drop', {dataTransfer, bubbles:true, cancelable:true}));
   });
   assert.equal(await p.innerText('#cert-viewer form code'), 'demo.jks');
-  await p.click('#show-app-debug');
+  await p.click('#rail-debug');
   await p.click('[data-side-app-tab=play-review]');
   await p.click('#app-tab-play-review .tool-head button:has-text("查看签名文件")');
   assert.ok(await p.isVisible('.workspace #cert-viewer'));
@@ -282,7 +282,8 @@ test('signing files open in the workspace from a drop or Play review', async t =
 test('屏幕投屏 keeps an empty state for iOS and disconnected devices', async t => {
   const data = {'/api/devices':[], '/api/scrcpy/health':{ready:true}};
   const p = await setup(t, data);
-  await p.click('#show-device-controls');
+  await p.click('#rail-controls');
+  await p.click('[data-side-app-tab=scrcpy]');
   assert.equal(await p.innerText('#mirror-empty h2'), '无可用 Android 设备');
   assert.ok(await p.isVisible('#mirror-empty svg'));
   const ios = {...phone, serial:'ios', platform:'ios', model:'iPhone'};
@@ -338,3 +339,39 @@ for (const platform of ['android', 'ios']) {
     assert.equal(await p.inputValue('#push-directory'),path);
   });
 }
+test('分类切换、功能收藏与列表收起', async t => {
+  const p = await setup(t, {'/api/devices':[phone]});
+  await p.click('#rail-debug');
+  const feature = p.locator('[data-side-app-tab=play-review]');
+  await feature.hover();
+  await p.click('[aria-label="收藏Google Play 提审检查"]');
+  await p.reload();
+  await p.click('#rail-saved');
+  await p.click('#saved-tools button:first-child');
+  assert.ok(await p.isVisible('#app-tab-play-review'));
+  await p.click('#fold-pane');
+  assert.equal(await p.isVisible('#feature-pane'), false);
+  await p.click('#rail-controls');
+  assert.ok(await p.isVisible('[data-side-app-tab=scrcpy]'));
+  assert.ok(await p.isVisible('#app-tab-play-review'));
+  await p.click('#rail-saved');
+  await p.click('#saved-tools .pin-tool');
+  assert.equal(await p.locator('#saved-tools button').count(), 0);
+});
+test('分类栏键盘导航和小窗口适配', async t => {
+  const p = await setup(t, {'/api/devices':[phone]});
+  await p.focus('#rail-home');
+  await p.keyboard.press('ArrowDown');
+  await p.keyboard.press('ArrowRight');
+  assert.ok(await p.isVisible('[data-side-app-tab=apps]'));
+  await p.keyboard.press('ArrowDown');
+  await p.keyboard.press('Enter');
+  assert.ok(await p.isVisible('#app-tab-play-review'));
+  await p.keyboard.press('ArrowLeft');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'rail-debug');
+  for (const width of [1280, 800, 390]) {
+    await p.setViewportSize({width, height:720});
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.ok(await p.locator('#feature-pane').evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+});

@@ -112,7 +112,6 @@ function canPushFiles() {
 function openFilePush() {
   if (!canPushFiles()) return false;
   // Show the transfer panel immediately; Android file transfer needs no app lookup.
-  markWorkspaceNav('#show-app-debug');
   ['#welcome', '#device-command-home', '#command-panel', '#emulator-panel'].forEach((id) => $(id).classList.add('hidden'));
   $('#app-debug-panel').classList.remove('hidden');
   openSidebarForTab(document.querySelector('.app-debug-content:not(.hidden)')?.id.replace('app-tab-', '') || 'apps');

@@ -34,7 +34,6 @@ function renderConnections() {
 function showConnections() {
   ['#welcome', '#device-command-home', '#command-panel', '#emulator-panel'].forEach((id) => $(id).classList.add('hidden'));
   $('#app-debug-panel').classList.remove('hidden');
-  collapseSidebarGroups();
   selectAppTab('wireless'); markWorkspaceNav('#show-connections');
   $('#app-debug-panel h1').textContent = 'USB / 无线连接';
   $('#app-debug-panel .eyebrow').textContent = 'DEVICE CONNECTIONS';

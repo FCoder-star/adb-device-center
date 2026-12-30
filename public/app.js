@@ -1,13 +1,13 @@
 // Keep the active workspace entry and its breadcrumb in sync.
 function markWorkspaceNav(target) {
-  ['#show-device-home', '#show-app-debug', '#show-app-data', '#show-device-controls', '#show-system-files', '#show-adb-input', '#show-utilities', '#show-emulators', '#show-connections'].forEach((selector) => $(selector).classList.toggle('active', selector === target));
-  $('#show-adb-input').setAttribute('aria-current', target === '#show-adb-input' ? 'page' : 'false');
-  document.querySelectorAll('[data-local-tool]').forEach(button => {
-    const active = button === $(target);
+  const current = $(target);
+  document.querySelectorAll('.sidebar [data-feature], #device-actions button').forEach(button => {
+    const active = button === current;
     button.classList.toggle('active', active);
     button.setAttribute('aria-current', active ? 'page' : 'false');
   });
-  setTopbarBreadcrumb($(target).title || $(target).textContent.trim());
+  window.dispatchEvent(new CustomEvent('workspace-active', {detail:current}));
+  setTopbarBreadcrumb(current.title || current.textContent.trim());
 }
 
 function setTopbarBreadcrumb(section, page = '') {
@@ -136,7 +136,7 @@ async function loadCatalog({ preserveView = false } = {}) {
 function renderDeviceCommandHome() {
   markWorkspaceNav('#show-device-home');
   setTopbarBreadcrumb(isIosDevice() ? '设备信息' : '硬件检测');
-  $('#command-panel').classList.add('hidden'); $('#emulator-panel').classList.add('hidden'); $('#app-debug-panel').classList.add('hidden'); collapseSidebarGroups();
+  $('#command-panel').classList.add('hidden'); $('#emulator-panel').classList.add('hidden'); $('#app-debug-panel').classList.add('hidden');
   const device = selectedDevice();
   $('#device-command-home h1').textContent = isIosDevice() ? '设备信息' : '设备检测';
   $('#device-command-home .description').textContent = isIosPhysicalDevice() ? '当前为 iOS 真机，已通过 Xcode CoreDevice 读取连接状态与基本信息。' : isIosDevice() ? '当前为 iOS Simulator，可在应用调试中使用应用管理、实时日志、媒体与沙盒文件能力。' : '选择检测项目后查看执行命令、参数说明、兼容回退和结构化结果。';
@@ -171,7 +171,7 @@ function updateDeviceOverview() {
 
 async function showEmulators() {
   markWorkspaceNav('#show-emulators');
-  $('#welcome').classList.add('hidden'); $('#device-command-home').classList.add('hidden'); $('#command-panel').classList.add('hidden'); $('#app-debug-panel').classList.add('hidden'); collapseSidebarGroups(); $('#emulator-panel').classList.remove('hidden');
+  $('#welcome').classList.add('hidden'); $('#device-command-home').classList.add('hidden'); $('#command-panel').classList.add('hidden'); $('#app-debug-panel').classList.add('hidden'); $('#emulator-panel').classList.remove('hidden');
   const status = $('#sdk-status'); const list = $('#avd-list'); status.textContent = '正在检查 Android Emulator 与 iOS Simulator…'; list.innerHTML = '';
   try {
     const result = await api('/api/emulators');
@@ -320,7 +320,6 @@ function finishScreenshotPan(event) { if (!screenshotPan || (event && event.poin
 
 async function showAppDebug() {
   if (isIosPhysicalDevice()) { renderDeviceCommandHome(); return; }
-  markWorkspaceNav('#show-app-debug');
   $('#welcome').classList.add('hidden'); $('#device-command-home').classList.add('hidden'); $('#command-panel').classList.add('hidden'); $('#emulator-panel').classList.add('hidden'); $('#app-debug-panel').classList.remove('hidden');
   openSidebarForTab(document.querySelector('.app-debug-content:not(.hidden)')?.id.replace('app-tab-', '') || 'apps');
   applyDeviceCapabilities();
@@ -334,11 +333,6 @@ function selectAppTab(tab) {
   const capability = { apps: 'apps', logcat: 'logs', deeplink: 'deepLink', memory: 'hardwareInspection', preferences: 'hardwareInspection', 'text-input': 'inputText', media: 'screenshot', files: isIosDevice() ? 'sandboxFiles' : 'sharedFiles', settings: 'settings', clipboard: 'clipboard', recording: 'screenRecording', 'device-time': 'settings', 'device-actions': 'quickActions' }[tab];
   if (capability && !hasCapability(capability)) tab = 'apps';
   document.querySelectorAll('.app-tab').forEach((button) => button.classList.toggle('active', button.dataset.appTab === tab));
-  document.querySelectorAll('[data-side-app-tab]').forEach((button) => {
-    const active = button.dataset.sideAppTab === tab;
-    button.classList.toggle('active', active);
-    button.setAttribute('aria-current', active ? 'page' : 'false');
-  });
   document.querySelectorAll('.app-debug-content').forEach(panel => panel.classList.toggle('hidden', panel.id !== 'app-tab-' + tab));
   window.dispatchEvent(new CustomEvent('workspace-tab', {detail: tab}));
   openSidebarForTab(tab);
@@ -486,53 +480,72 @@ document.addEventListener('keydown', (event) => {
   closeScreenshot();
   if ($('#recording-lightbox') && !$('#recording-lightbox').classList.contains('hidden')) $('#close-recording-lightbox').click();
 });
-// Each category is a first-level accordion; tools are full-width second-level rows.
+// The rail and global search share the same category and feature names.
 const sidebarGroups = [
-  { id: 'debug', button: 'show-app-debug', menu: 'app-debug-menu', label: '应用调试', icon: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01M8 13l-2 2 2 2m8-4 2 2-2 2m-3-5-2 6"/>', items: [['apps', 'APK 管理'], ['play-review', 'Google Play 提审检查'], ['apk-info', '应用详情与提取'], ['package-compare', '两份 APK 对比'], ['layout', 'UI 布局检查器'], ['foreground', '当前页面 Activity'], ['automation', '自动化测试'], ['incident', '导出问题现场'], ['logcat', '实时 Logcat'], ['deeplink', 'Deep Link']] },
-  { id: 'data', button: 'show-app-data', menu: 'app-data-menu', label: '应用数据', icon: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/>', items: [['memory', '内存 PSS/RSS'], ['preferences', 'SharedPreferences'], ['permissions', '权限与重置'], ['performance', '实时性能监测']] },
-  { id: 'controls', button: 'show-device-controls', menu: 'device-controls-menu', label: '设备操控', icon: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 9h4m-2-2v4m7-2h.01m2 3h.01"/>', items: [['scrcpy', '屏幕投屏'], ['clipboard', '剪贴板'], ['media', '截图'], ['recording', '屏幕录制'], ['tuning', '系统参数快捷调节'], ['device-actions', '快捷设备操作']] },
-  { id: 'system', button: 'show-system-files', menu: 'system-files-menu', label: '系统与文件', icon: '<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M3 10h18"/>', items: [['explorer', '文件管理器'], ['files', '文件推送与下载'], ['network', 'Wi-Fi 与网络诊断'], ['ports', 'ADB 端口转发'], ['device-time', '设备时间'], ['settings', '系统设置']] },
+  { id: 'debug', menu: 'app-debug-menu', label: '应用调试', items: [['apps', 'APK 管理'], ['play-review', 'Google Play 提审检查'], ['apk-info', '应用详情与提取'], ['package-compare', '两份 APK 对比'], ['layout', 'UI 布局检查器'], ['foreground', '当前页面 Activity'], ['automation', '自动化测试'], ['incident', '导出问题现场'], ['logcat', '实时 Logcat'], ['deeplink', 'Deep Link']] },
+  { id: 'data', menu: 'app-data-menu', label: '应用数据', items: [['memory', '内存 PSS/RSS'], ['preferences', 'SharedPreferences'], ['permissions', '权限与重置'], ['performance', '实时性能监测']] },
+  { id: 'controls', menu: 'device-controls-menu', label: '设备操控', items: [['scrcpy', '屏幕投屏'], ['clipboard', '剪贴板'], ['media', '截图'], ['recording', '屏幕录制'], ['tuning', '系统参数快捷调节'], ['device-actions', '快捷设备操作']] },
+  { id: 'system', menu: 'system-files-menu', label: '系统与文件', items: [['explorer', '文件管理器'], ['files', '文件推送与下载'], ['network', 'Wi-Fi 与网络诊断'], ['ports', 'ADB 端口转发'], ['device-time', '设备时间'], ['settings', '系统设置']] },
 ];
 function sidebarIcon(paths) { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`; }
-for (const group of sidebarGroups) {
-  if (group.id === 'debug') {
-    $('#show-app-debug').closest('.app-debug-nav').classList.add('sidebar-group');
-    $('#show-app-debug').closest('.app-debug-nav').dataset.sidebarGroup = group.id;
-  } else {
-    $('#show-adb-input').insertAdjacentHTML('beforebegin', `<div class="sidebar-group" data-sidebar-group="${group.id}"><button type="button" class="emulator-link" id="${group.button}"></button><nav id="${group.menu}" class="app-debug-menu hidden"></nav></div>`);
-  }
-  if (group.id === 'controls') {
-    $(`#${group.button}`).parentElement.insertAdjacentHTML('beforebegin', '<div id="device-tools-label" class="side-label side-gap">设备工具</div>');
-  }
-  const button = $(`#${group.button}`);
-  button.innerHTML = `${sidebarIcon(group.icon)}<span>${group.label}</span>`;
-  button.setAttribute('aria-controls', group.menu);
-  button.setAttribute('aria-expanded', 'false');
-  const menu = $(`#${group.menu}`);
-  menu.setAttribute('aria-label', group.label);
-  menu.innerHTML = group.items.map(([tab, label]) => `<button type="button" data-side-app-tab="${tab}">${label}</button>`).join('');
-  button.onclick = () => {
-    if (!menu.classList.contains('hidden')) { collapseSidebarGroups(); return; }
-    const current = menu.querySelector('[data-side-app-tab].active:not(.hidden)') || menu.querySelector('[data-side-app-tab]:not(.hidden)');
-    if (!current) return;
-    current.click();
-  };
+const navIcons = {
+  apps: 'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10M8 5l9 5',
+  'play-review': 'M5 3l15 9-15 9V3z M5 3l11 12M5 21L16 9',
+  'apk-info': 'M4 4h16v16H4z M8 12h8m-4-4v8',
+  'package-compare': 'M3 7h18l-4-4m4 14H3l4 4',
+  layout: 'M3 4h18v16H3z M3 9h18M10 9v11',
+  foreground: 'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M8 12h8m-4-4v8',
+  automation: 'M5 6h14q2 0 2 2v10H3V8q0-2 2-2M12 6V2M8 11v2m8-2v2',
+  incident: 'M12 3L2 20h20z M12 9v4m0 3v.2',
+  logcat: 'M3 4h18v16H3z M7 9l3 3-3 3m6 0h4',
+  deeplink: 'M10 14l4-4m-6 1l-3 3a4 4 0 005 6l4-4m2-3l3-3a4 4 0 00-5-6l-4 4',
+  memory: 'M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
+  preferences: 'M5 3h14v18H5z M9 8h6m-6 4h6m-6 4h4',
+  permissions: 'M12 2L4 5v6q0 7 8 11 8-4 8-11V5z M8 12l3 3 5-6',
+  performance: 'M2 12h5l3-8 4 16 3-8h5',
+  scrcpy: 'M3 10V4h18v16h-8M3 14a6 6 0 016 6M3 18a2 2 0 012 2',
+  clipboard: 'M8 5H4v16h16V5h-4M8 3h8v4H8z M8 12h8m-8 4h5',
+  media: 'M3 7h5l2-3h4l2 3h5v13H3z M16 13a4 4 0 11-8 0 4 4 0 018 0',
+  recording: 'M3 6h12v12H3z M15 10l6-3v10l-6-3',
+  tuning: 'M3 7h6m4 0h8M3 17h10m4 0h4M9 4v6m6 4v6',
+  'device-actions': 'M14 2L4 14h7l-1 8 10-12h-7z',
+  explorer: 'M2 5h8l2 3h10v12H2z M3 11h18',
+  files: 'M7 4v16m-4-12 4-4 4 4m6 12V4m-4 12 4 4 4-4',
+  network: 'M2 8q10-9 20 0M6 12q6-6 12 0m-9 4q3-3 6 0m-3 4v-.3',
+  ports: 'M9 4v5m6-5v5M6 9h12v3a6 6 0 01-12 0zM12 18v4',
+  'device-time': 'M21 12a9 9 0 11-18 0 9 9 0 0118 0M12 6v6l4 2',
+  settings: 'M12 2l9 5v10l-9 5-9-5V7z M16 12a4 4 0 11-8 0 4 4 0 018 0',
+  'center-preferences': 'M3 4h18v16H3z M3 9h18M8 9v11',
+  'cert-viewer': 'M19 9a7 7 0 11-14 0 7 7 0 0114 0M8 15v7l4-3 4 3v-7M9 9l2 2 4-4',
+};
+function labelSidebarItem(button, key, label) {
+  if (button.title === label) return;
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.innerHTML = sidebarIcon(`<path d="${navIcons[key]}"/>`) + `<span>${label}</span>`;
 }
-function collapseSidebarGroups() {
-  document.querySelectorAll('.sidebar-group > nav').forEach((menu) => menu.classList.add('hidden'));
-  document.querySelectorAll('.sidebar-group > button').forEach((button) => button.setAttribute('aria-expanded', 'false'));
+for (const group of sidebarGroups) {
+  $('#feature-pane').insertAdjacentHTML('beforeend', `
+    <section class="sidebar-group" data-sidebar-group="${group.id}">
+      <nav id="${group.menu}" class="app-debug-menu" aria-label="${group.label}"></nav>
+    </section>`);
+  for (const [tab, label] of group.items) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.dataset.sideAppTab = tab;
+    labelSidebarItem(item, tab, label);
+    $('#' + group.menu).append(item);
+  }
 }
 function openSidebarForTab(tab) {
   const local = document.querySelector(`[data-local-tool="${tab}"]`);
   if (local) {
-    collapseSidebarGroups();
     markWorkspaceNav('#' + local.id);
     $('#app-debug-panel h1').textContent = local.textContent.trim();
     $('#app-debug-panel .eyebrow').textContent = local.dataset.eyebrow || 'DEVELOPER TOOLS';
     return;
   }
   if (tab === 'text-input') {
-    collapseSidebarGroups();
     markWorkspaceNav('#show-adb-input');
     $('#app-debug-panel h1').textContent = 'ADB 输入';
     $('#app-debug-panel .eyebrow').textContent = 'ADB INPUT';
@@ -540,20 +553,16 @@ function openSidebarForTab(tab) {
   }
   const group = sidebarGroups.find((item) => item.items.some(([name]) => name === tab));
   if (!group) return;
-  collapseSidebarGroups();
-  $(`#${group.menu}`).classList.remove('hidden');
-  $(`#${group.button}`).setAttribute('aria-expanded', 'true');
   $('#app-debug-panel h1').textContent = group.label;
   $('#app-debug-panel .eyebrow').textContent = { debug: 'APPLICATION TOOLS', data: 'APPLICATION DATA', controls: 'DEVICE CONTROLS', system: 'SYSTEM & FILES' }[group.id];
-  markWorkspaceNav(`#${group.button}`);
-  setTopbarBreadcrumb(group.label, $(`[data-side-app-tab="${tab}"]`).textContent);
+  markWorkspaceNav(`[data-side-app-tab="${tab}"]`);
+  setTopbarBreadcrumb(group.label, $(`[data-side-app-tab="${tab}"]`).title);
 }
 function syncSidebarCapabilities() {
   for (const group of sidebarGroups) {
     const hidden = (isIosPhysicalDevice() && group.id !== 'controls') || !$(`#${group.menu}`).querySelector('[data-side-app-tab]:not(.hidden)');
-    $(`#${group.button}`).closest('.sidebar-group').classList.toggle('hidden', hidden);
+    $(`#${group.menu}`).closest('.sidebar-group').classList.toggle('hidden', hidden);
   }
-  $('#device-tools-label').classList.toggle('hidden', !$('.sidebar-group[data-sidebar-group="controls"]:not(.hidden), .sidebar-group[data-sidebar-group="system"]:not(.hidden)'));
 }
 $('#refresh-apps').onclick = loadApps; $('#app-search').oninput = renderApps;
 
@@ -565,8 +574,6 @@ function applyDeviceCapabilities() {
   if (typeof syncPermissionTarget === 'function') syncPermissionTarget();
   $('#log-reproduction')?.classList.toggle('hidden', isIosDevice());
   const capabilities = selectedDevice()?.capabilities || {};
-  $('#show-app-debug').classList.toggle('hidden', isIosPhysicalDevice());
-  if (isIosPhysicalDevice() && !mirrorPageVisible()) collapseSidebarGroups();
   const mapping = { apps: 'apps', logcat: 'logs', deeplink: 'deepLink', memory: 'hardwareInspection', preferences: 'hardwareInspection', 'text-input': 'inputText', clipboard: 'clipboard', media: 'screenshot', recording: 'screenRecording', 'device-actions': 'quickActions', files: isIosDevice() ? 'sandboxFiles' : 'sharedFiles', 'device-time': 'settings', settings: 'settings' };
   document.querySelectorAll('[data-side-app-tab]').forEach((button) => {
     if (button.dataset.sideAppTab === 'scrcpy') return;
@@ -587,9 +594,10 @@ function applyDeviceCapabilities() {
   const appsNav = $('[data-side-app-tab="apps"]');
   const logsNav = $('[data-side-app-tab="logcat"]');
   const filesNav = $('[data-side-app-tab="files"]');
-  if (appsNav) appsNav.textContent = isIosDevice() ? '应用管理' : 'APK 管理';
-  if (logsNav) logsNav.textContent = isIosDevice() ? '实时日志' : '实时 Logcat';
-  if (filesNav) filesNav.textContent = isIosDevice() ? '应用沙盒与安装' : '文件推送与下载';
+  if (appsNav) labelSidebarItem(appsNav, 'apps', isIosDevice() ? '应用管理' : 'APK 管理');
+  if (logsNav) labelSidebarItem(logsNav, 'logcat', isIosDevice() ? '实时日志' : '实时 Logcat');
+  if (filesNav) labelSidebarItem(filesNav, 'files', isIosDevice() ? '应用沙盒与安装' : '文件推送与下载');
+  window.dispatchEvent(new Event('workspace-capabilities'));
   $('#show-device-home').lastChild.textContent = isIosDevice() ? '设备信息' : '硬件检测';
   const actionLabel = $('#deeplink-action')?.closest('label');
   if (actionLabel) actionLabel.classList.toggle('hidden', isIosDevice());

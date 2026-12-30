@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Device Center</title>
     <link rel="icon" type="image/png" href="/device-center.png" />
-    <link rel="stylesheet" href="/styles.css?v=push-picker-1" />
+    <link rel="stylesheet" href="/styles.css?v=rail-1" />
   </head>
   <body>
     <main class="app-shell">
@@ -40,17 +40,21 @@
       <aside class="sidebar">
         <div class="side-label side-gap hidden" id="command-side-label">检测命令</div>
         <nav id="command-list" class="command-list"></nav>
-        <div class="side-label side-gap">工作台</div>
+        <nav id="rail" aria-label="功能分类"></nav>
+        <div id="feature-pane"><div class="pane-heading"><strong></strong><button id="fold-pane" type="button" title="收起功能列表" aria-label="收起功能列表"></button></div>
+        <section class="sidebar-group" data-sidebar-group="home"><nav id="home-menu" class="app-debug-menu" aria-label="工作台">
         <button class="emulator-link" id="show-device-home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>硬件检测</button>
-        <div class="app-debug-nav"><button class="emulator-link" id="show-app-debug"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.2 7.2h2.6l1.7-4.4 2.6 8.4 1.7-4h3"/></svg>应用调试</button><nav id="app-debug-menu" class="app-debug-menu hidden"><button data-side-app-tab="apps">APK 管理</button><button data-side-app-tab="logcat">实时 Logcat</button><button data-side-app-tab="deeplink">Deep Link</button><button data-side-app-tab="settings">系统设置</button></nav></div>
         <button id="show-adb-input" class="emulator-link" type="button" data-side-app-tab="text-input">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1m4 0h.1m4 0h.1m4 0h.1M6 12h.1m4 0h.1m4 0h.1m4 0h.1M8 15h8"/></svg>
           <span>ADB 输入</span>
         </button>
+        <div class="nav-heading" id="local-heading">本地工具</div>
         <button id="show-utilities" class="emulator-link" data-local-tool="utilities">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 7l-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/></svg>
           <span>开发者工具箱</span>
         </button>
+        </nav></section>
+        </div>
       </aside>
       <section class="workspace">
         <div class="welcome" id="welcome">
@@ -166,19 +170,20 @@
     <div id="file-push-notice" class="file-push-notice hidden" role="status" aria-live="polite"></div>
     <script src="/core.js?v=20261229-macos-1"></script>
     <script src="/select-menu.js"></script>
-    <script src="/device-tools.js?v=20261016-1"></script>
-    <script src="/files.js?v=push-picker-1"></script>
+    <script src="/device-tools.js?v=rail-1"></script>
+    <script src="/files.js?v=rail-1"></script>
     <script src="/logs.js?v=20261229-macos-1"></script>
     <script src="/app-data.js?v=20261016-1"></script>
-    <script src="/app.js?v=push-picker-1"></script>
+    <script src="/app.js?v=rail-1"></script>
     <script src="/quick-text.js?v=adb-menu-2"></script>
     <script src="/scrcpy.js?v=mirror-empty-1"></script>
-    <script src="/android-tools.js?v=20261229-macos-1"></script>
-    <script src="/wireless.js?v=mirror-empty-1"></script>
+    <script src="/android-tools.js?v=rail-1"></script>
+    <script src="/wireless.js?v=rail-1"></script>
     <script src="/app-permissions.js?v=20260923-shortcuts-2"></script>
     <script src="/test-workflow.js?v=20260923-sidebar-1"></script>
-    <script src="/workbench.js?v=local-pages-1"></script>
+    <script src="/workbench.js?v=rail-1"></script>
     <script src="/play-review.js"></script>
     <script src="/certificate-viewer.js?v=compact-cert-1"></script>
+    <script src="/sidebar.js?v=rail-1"></script>
   </body>
 </html>

@@ -29,7 +29,6 @@ let packageBusy = false;
 let apkCompareBusy = false;
 const apkCompareFiles = { a: null, b: null };
 function openApkComparison() {
-  markWorkspaceNav('#show-app-debug');
   ['#welcome', '#device-command-home', '#command-panel', '#emulator-panel'].forEach((id) => $(id).classList.add('hidden'));
   $('#app-debug-panel').classList.remove('hidden');
   $('#app-debug-device').textContent = '本地 APK 对比 · 无需设备';

@@ -233,7 +233,7 @@ function openFeatureSearch() {
     index = 0;
     for (const target of targets) {
       if (target.classList.contains('hidden') || target.disabled || target.closest('.sidebar-group.hidden')) continue;
-      const group = sidebarGroups.find(g => g.menu === target.parentElement.id)?.label;
+      const group = sidebarGroups.find(g => g.menu === target.closest('nav')?.id)?.label;
       const name = target.querySelector('strong')?.textContent || target.title || target.textContent.trim();
       const label = group ? group + '　/　' + name : name;
       if (!input.value.trim().toLowerCase().split(/\s+/).every(word => label.toLowerCase().includes(word))) continue;
@@ -275,8 +275,9 @@ function localTool(id, title, eyebrow, content) {
   tab.innerHTML = `<div id="${id}" class="local-page"><div class="tool-head"></div><div class="bench-body">${content}</div></div>`;
   $('#app-debug-panel').append(tab);
   const page = tab.firstElementChild;
-  const launch = benchButton($('.sidebar'), title, () => openLocalPage(id));
+  const launch = benchButton($('#home-menu'), title, () => openLocalPage(id));
   launch.id = 'show-' + id;
+  if (navIcons[id]) labelSidebarItem(launch, id, title);
   launch.dataset.localTool = id;
   launch.dataset.eyebrow = eyebrow;
   launch.className = 'emulator-link';

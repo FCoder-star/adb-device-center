@@ -11,7 +11,7 @@ async function browserFixture(existingBrowser) {
       const filename = name === '/' ? 'index.html' : path.basename(name);
       try {
         const body = await fs.readFile(path.join(__dirname, '../public', filename));
-        await route.fulfill({ body, contentType: filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : 'text/html' });
+        await route.fulfill({ body, contentType: filename.endsWith('.js') ? 'text/javascript' : filename.endsWith('.css') ? 'text/css' : filename.endsWith('.png') ? 'image/png' : 'text/html' });
       } catch (_) { await route.fulfill({ status: 404, body: 'Not found' }); }
     });
     return { browser, page, url: 'http://device-center.test/' };
