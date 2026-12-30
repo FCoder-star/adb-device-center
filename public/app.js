@@ -330,7 +330,7 @@ async function showAppDebug() {
 }
 
 function selectAppTab(tab) {
-  if (['scrcpy', 'incident', 'permissions', 'text-input'].includes(tab) && isIosDevice()) tab = 'apps';
+  if (['incident', 'permissions', 'text-input'].includes(tab) && isIosDevice()) tab = 'apps';
   const capability = { apps: 'apps', logcat: 'logs', deeplink: 'deepLink', memory: 'hardwareInspection', preferences: 'hardwareInspection', 'text-input': 'inputText', media: 'screenshot', files: isIosDevice() ? 'sandboxFiles' : 'sharedFiles', settings: 'settings', clipboard: 'clipboard', recording: 'screenRecording', 'device-time': 'settings', 'device-actions': 'quickActions' }[tab];
   if (capability && !hasCapability(capability)) tab = 'apps';
   document.querySelectorAll('.app-tab').forEach((button) => button.classList.toggle('active', button.dataset.appTab === tab));
@@ -550,7 +550,7 @@ function openSidebarForTab(tab) {
 }
 function syncSidebarCapabilities() {
   for (const group of sidebarGroups) {
-    const hidden = isIosPhysicalDevice() || !$(`#${group.menu}`).querySelector('[data-side-app-tab]:not(.hidden)');
+    const hidden = (isIosPhysicalDevice() && group.id !== 'controls') || !$(`#${group.menu}`).querySelector('[data-side-app-tab]:not(.hidden)');
     $(`#${group.button}`).closest('.sidebar-group').classList.toggle('hidden', hidden);
   }
   $('#device-tools-label').classList.toggle('hidden', !$('.sidebar-group[data-sidebar-group="controls"]:not(.hidden), .sidebar-group[data-sidebar-group="system"]:not(.hidden)'));
@@ -558,7 +558,7 @@ function syncSidebarCapabilities() {
 $('#refresh-apps').onclick = loadApps; $('#app-search').oninput = renderApps;
 
 function applyDeviceCapabilities() {
-  $('[data-side-app-tab="scrcpy"]').classList.toggle('hidden', isIosDevice());
+  renderMirrorAvailability();
   $('[data-side-app-tab="incident"]').classList.toggle('hidden', isIosDevice());
   $('#android-package-panel')?.classList.toggle('hidden', isIosDevice());
   $('[data-side-app-tab="permissions"]').classList.toggle('hidden', isIosDevice());
@@ -566,10 +566,15 @@ function applyDeviceCapabilities() {
   $('#log-reproduction')?.classList.toggle('hidden', isIosDevice());
   const capabilities = selectedDevice()?.capabilities || {};
   $('#show-app-debug').classList.toggle('hidden', isIosPhysicalDevice());
-  if (isIosPhysicalDevice()) collapseSidebarGroups();
+  if (isIosPhysicalDevice() && !mirrorPageVisible()) collapseSidebarGroups();
   const mapping = { apps: 'apps', logcat: 'logs', deeplink: 'deepLink', memory: 'hardwareInspection', preferences: 'hardwareInspection', 'text-input': 'inputText', clipboard: 'clipboard', media: 'screenshot', recording: 'screenRecording', 'device-actions': 'quickActions', files: isIosDevice() ? 'sandboxFiles' : 'sharedFiles', 'device-time': 'settings', settings: 'settings' };
   document.querySelectorAll('[data-side-app-tab]').forEach((button) => {
-    if (['scrcpy', 'incident', 'permissions'].includes(button.dataset.sideAppTab)) return;
+    if (button.dataset.sideAppTab === 'scrcpy') return;
+    if (isIosPhysicalDevice() && button.closest('#device-controls-menu')) {
+      button.classList.add('hidden');
+      return;
+    }
+    if (['incident', 'permissions'].includes(button.dataset.sideAppTab)) return;
     if (button.dataset.sideAppTab === 'text-input') {
       button.classList.toggle('hidden', isIosDevice() || !hasCapability('inputText'));
       return;

@@ -279,3 +279,28 @@ test('signing files open in the workspace from a drop or Play review', async t =
   assert.equal(await p.innerText('#cert-viewer form code'), '尚未选择');
   assert.equal(await p.locator('dialog[open]').count(), 0);
 });
+test('屏幕投屏 keeps an empty state for iOS and disconnected devices', async t => {
+  const data = {'/api/devices':[], '/api/scrcpy/health':{ready:true}};
+  const p = await setup(t, data);
+  await p.click('#show-device-controls');
+  assert.equal(await p.innerText('#mirror-empty h2'), '无可用 Android 设备');
+  assert.ok(await p.isVisible('#mirror-empty svg'));
+  const ios = {...phone, serial:'ios', platform:'ios', model:'iPhone'};
+  for (const kind of ['simulator','physical']) {
+    data['/api/devices'] = [{...ios,kind}];
+    await p.evaluate(() => refreshDevices());
+    assert.ok(await p.isVisible('[data-side-app-tab=scrcpy]'));
+    assert.ok(await p.isVisible('#mirror-empty'));
+    assert.equal(await p.isVisible('#scrcpy-start'), false);
+  }
+  data['/api/devices'].push(phone);
+  await p.evaluate(() => refreshDevices());
+  assert.equal(await p.innerText('#mirror-empty h2'), '请选择 Android 设备');
+  await p.selectOption('#global-device', 'demo');
+  await p.waitForSelector('#scrcpy-start:enabled', {timeout:5000});
+  data['/api/devices'] = [];
+  await p.evaluate(() => refreshDevices());
+  assert.ok(await p.isVisible('#mirror-empty'));
+  await p.click('#mirror-emulators');
+  assert.ok(await p.isVisible('#emulator-panel'));
+});

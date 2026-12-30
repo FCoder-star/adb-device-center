@@ -2103,3 +2103,13 @@ select:not([multiple]):not([size]) {
 #cert-viewer [data-certs] .bench-body { gap: 4px; }
 #cert-viewer [data-certs] .bench-row { padding: 5px 12px; border-radius: 8px; }
 #cert-viewer [data-certs] .button { min-height: 28px; padding: 3px 10px; }
+
+#mirror-empty {
+  text-align: center;
+  padding: clamp(24px, 8vh, 96px) 12px;
+  background: radial-gradient(ellipse 240px 145px at 50% 35%, #ef95251a, transparent);
+}
+#mirror-empty svg { max-width: 100%; }
+#mirror-empty h2 { margin: 14px 0 8px; font-size: 21px; }
+#mirror-empty p { margin: 0 0 22px; color: var(--muted); line-height: 1.7; font-size: 14px; }
+#mirror-empty > div { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }

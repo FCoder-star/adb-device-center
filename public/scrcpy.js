@@ -1,5 +1,33 @@
 $('#app-debug-panel').insertAdjacentHTML('beforeend', `
   <section id="app-tab-scrcpy" class="app-debug-content hidden">
+    <div id="mirror-empty" class="hidden">
+      <svg viewBox="0 0 300 180" width="270" aria-hidden="true" fill="none">
+        <defs>
+          <linearGradient id="mirror-rim" x2=".8" y2="1"><stop stop-color="#ffe1a6"/><stop offset=".5" stop-color="#bd7939"/><stop offset="1" stop-color="#62452c"/></linearGradient>
+          <linearGradient id="mirror-glass" x2=".6" y2="1"><stop stop-color="#62422b"/><stop offset="1" stop-color="#201d1c"/></linearGradient>
+        </defs>
+        <ellipse cx="150" cy="151" rx="123" ry="19" stroke="#ffc170" opacity=".15"/>
+        <ellipse cx="150" cy="151" rx="88" ry="11" fill="#ed953a" opacity=".1"/>
+        <g stroke="url(#mirror-rim)" stroke-width="2">
+          <path d="M122 114v30h-22v5h83v-5h-22v-30" fill="#342b24"/>
+          <rect x="44" y="26" width="195" height="100" rx="11" fill="#252222"/>
+          <rect x="51" y="33" width="181" height="86" rx="6" fill="url(#mirror-glass)" stroke-opacity=".28"/>
+          <rect x="198" y="61" width="56" height="100" rx="12" fill="#191818"/>
+          <rect x="203" y="66" width="46" height="90" rx="8" fill="url(#mirror-glass)" stroke="none"/>
+        </g>
+        <path d="M218 70h16m-17 81h18" stroke="#ffd69c" stroke-linecap="round"/>
+        <g stroke="#ffc575" stroke-width="4" stroke-linecap="round">
+          <path d="M119 72q22-20 44 0m-36 9q14-13 28 0m-19 9q5-5 10 0" stroke-dasharray="5 6"/>
+          <path d="M141 99h.1"/>
+        </g>
+        <path d="M22 62h12m-6-6v12m232-37h14m-7-7v14M78 139h8m-4-4v8" stroke="#ffcf8e"/>
+      </svg>
+      <h2 role="status"></h2>
+      <p></p>
+      <div><button class="button primary" id="mirror-connect">连接设备</button>
+        <button class="button" id="mirror-emulators">模拟器管理</button></div>
+    </div>
+    <div id="mirror-controls" class="hidden">
     <div class="tool-head"><strong>屏幕投屏与控制</strong><span>在独立窗口中操作当前 Android 设备，支持真机和模拟器。</span></div>
     <div class="scrcpy-status-bar"><span id="scrcpy-target">未选择设备</span><span id="scrcpy-status" class="tag" role="status">未启动</span></div>
     <div id="scrcpy-environment" class="scrcpy-note" role="status">正在检测 scrcpy…</div>
@@ -25,7 +53,36 @@ $('#app-debug-panel').insertAdjacentHTML('beforeend', `
     <div id="scrcpy-message" class="scrcpy-note" role="status" aria-live="polite">选择 Android 设备后启动。关闭网页不会停止投屏。</div>
     <details class="scrcpy-help"><summary>操作提示与常见问题</summary><p>鼠标点击、拖动可操作手机，横竖屏自动适应。macOS 默认以 Option 或 Command 为快捷键修饰键：配合 H 返回主页、B 返回、S 打开最近任务、V 粘贴剪贴板。</p><p>中文建议复制后使用投屏窗口的粘贴快捷键；部分安全输入框不支持粘贴。若能看画面但无法控制，请检查手机是否需要额外开启「USB 调试（安全设置）」。</p><p>无线连接需先通过 ADB 配对并连接。卡顿时选择「流畅」。Android 11 的声音转发可能需要启动前解锁手机。受保护的内容可能显示黑屏。</p><p>每台设备最多一个窗口，切换设备不会停止其他窗口。服务退出时会停止由本项目启动的窗口。</p></details>
     <details class="scrcpy-help"><summary>运行日志</summary><p>运行中表示投屏进程已启动；部分版本的日志会延迟输出。画面以独立窗口为准。</p><pre id="scrcpy-logs">暂无日志</pre></details>
+    </div>
   </section>`);
+
+function mirrorPageVisible() {
+  return Boolean(document.querySelector('#app-debug-panel:not(.hidden) #app-tab-scrcpy:not(.hidden)'));
+}
+function mirrorReady(device) {
+  return device?.platform === 'android' && device.state === 'device';
+}
+function renderMirrorAvailability() {
+  if (!mirrorPageVisible()) return;
+  const ready = mirrorReady(selectedDevice());
+  $('#mirror-empty').classList.toggle('hidden', ready);
+  $('#mirror-controls').classList.toggle('hidden', !ready);
+  $('#app-debug-device').textContent = ready ? '目标：' + (selectedDevice().model || state.selectedSerial) : '仅支持 Android';
+  if (ready) return;
+  const available = state.devices.some(mirrorReady);
+  $('#mirror-empty h2').textContent = available ? '请选择 Android 设备' : '无可用 Android 设备';
+  $('#mirror-empty p').textContent = available ? '在顶部设备列表中切换到在线 Android 设备即可投屏。' : '请连接 Android 手机并授权 USB 调试，或启动 Android 模拟器。';
+  $('#scrcpy-start').disabled = true;
+}
+function openMirrorPage() {
+  for (const id of ['welcome', 'device-command-home', 'command-panel', 'emulator-panel']) $('#' + id).classList.add('hidden');
+  $('#app-debug-panel').classList.remove('hidden');
+  selectAppTab('scrcpy');
+  $('.workspace').scrollTop = 0;
+}
+$('[data-side-app-tab="scrcpy"]').onclick = openMirrorPage;
+$('#mirror-connect').onclick = () => showConnections();
+$('#mirror-emulators').onclick = () => showEmulators();
 
 let scrcpyHealth = null;
 let scrcpySessions = [];
@@ -85,7 +142,8 @@ function renderScrcpy() {
   $('#scrcpy-logs').textContent = session?.logs?.join('\n') || '暂无日志';
 }
 async function refreshScrcpy(checkEnvironment = false) {
-  if (scrcpyPolling) return;
+  renderMirrorAvailability();
+  if (!mirrorReady(selectedDevice()) || scrcpyPolling) return;
   scrcpyPolling = true;
   try {
     const [sessions, health, installation] = await Promise.all([api('/api/scrcpy/sessions'), checkEnvironment || !scrcpyHealth ? api('/api/scrcpy/health') : Promise.resolve(scrcpyHealth), api('/api/scrcpy/install')]);
@@ -102,7 +160,7 @@ async function refreshScrcpy(checkEnvironment = false) {
 }
 async function runScrcpy(action) {
   const serial = state.selectedSerial;
-  if (!serial || isIosDevice() || scrcpyPending.has(serial)) return;
+  if (!mirrorReady(selectedDevice()) || scrcpyPending.has(serial)) return;
   scrcpyPending.add(serial);
   renderScrcpy();
   $('#scrcpy-message').textContent = action === 'start' ? '正在检查设备并启动投屏窗口…' : '正在关闭投屏窗口…';

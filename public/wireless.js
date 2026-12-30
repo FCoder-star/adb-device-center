@@ -59,6 +59,7 @@ async function chooseConnection(serial, keepPage = false, preserveView = false) 
   if (keepPage) showConnections();
   else if (preserveView) {
     if (previousTab === 'wireless') showConnections();
+    else if (previousTab === 'scrcpy') openMirrorPage();
     else if (previousTab === 'package-compare') openApkComparison();
     else if (previousTab && !isIosPhysicalDevice()) { await showAppDebug(); selectAppTab(previousTab); }
     else if (wasEmulators) showEmulators();
