@@ -23,6 +23,9 @@ class RuntimePaths {
   File get localPresetsFile =>
       File('$dataDir${Platform.pathSeparator}local${Platform.pathSeparator}quick-text.json');
 
+  File get automationScriptsFile => File(
+      '$dataDir${Platform.pathSeparator}local${Platform.pathSeparator}automation-scripts.json');
+
   Directory get managedScrcpyDir =>
       Directory('$dataDir${Platform.pathSeparator}tools${Platform.pathSeparator}scrcpy');
 

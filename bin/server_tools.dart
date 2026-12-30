@@ -291,6 +291,41 @@ uiautomator dump "$f" >/dev/null && cat "$f"''',
       final end = xml.lastIndexOf('</hierarchy>');
       if (start < 0 || end < start) throw StateError('无法读取布局，请解锁并等待页面稳定');
       return {'xml': xml.substring(start, end + 12)};
+    case 'crashes':
+      final kind = (body['type'] as String? ?? 'all').trim();
+      final filter = (body['package'] as String? ?? '').trim();
+      if (filter.isNotEmpty) _validatePackageName(filter);
+      final tags = switch (kind) {
+        'crash' => const ['data_app_crash'],
+        'anr' => const ['data_app_anr'],
+        'all' => const ['data_app_crash', 'data_app_anr'],
+        _ => throw ArgumentError('记录类型无效'),
+      };
+      final combined = <DropboxEntry>[];
+      for (final tag in tags) {
+        final result = await _run(adb, [
+          '-s',
+          serial,
+          'shell',
+          'dumpsys',
+          'dropbox',
+          '--print',
+          tag,
+        ]);
+        if (result.exitCode != 0) continue;
+        combined.addAll(
+          parseDropboxOutput(
+            result.stdout as String,
+            defaultTag: tag,
+            packageFilter: filter.isEmpty ? null : filter,
+            maxEntries: 25,
+          ),
+        );
+      }
+      combined.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      return {
+        'entries': combined.take(30).map((e) => e.toJson()).toList(),
+      };
     // commands
     default:
       throw ArgumentError('未知操作');

@@ -482,8 +482,8 @@ document.addEventListener('keydown', (event) => {
 });
 // The rail and global search share the same category and feature names.
 const sidebarGroups = [
-  { id: 'debug', menu: 'app-debug-menu', label: '应用调试', items: [['apps', 'APK 管理'], ['play-review', 'Google Play 提审检查'], ['apk-info', '应用详情与提取'], ['package-compare', '两份 APK 对比'], ['layout', 'UI 布局检查器'], ['foreground', '当前页面 Activity'], ['automation', '自动化测试'], ['incident', '导出问题现场'], ['logcat', '实时 Logcat'], ['deeplink', 'Deep Link']] },
-  { id: 'data', menu: 'app-data-menu', label: '应用数据', items: [['memory', '内存 PSS/RSS'], ['preferences', 'SharedPreferences'], ['permissions', '权限与重置'], ['performance', '实时性能监测']] },
+  { id: 'debug', menu: 'app-debug-menu', label: '应用调试', items: [['apps', 'APK 管理'], ['play-review', 'Google Play 提审检查'], ['ipa-review', 'iOS IPA 体检'], ['apk-info', '应用详情与提取'], ['package-compare', '两份 APK 对比'], ['layout', 'UI 布局检查器'], ['foreground', '当前页面 Activity'], ['automation', '自动化测试'], ['incident', '导出问题现场'], ['logcat', '实时 Logcat'], ['crash-retrace', '崩溃与 ANR'], ['deeplink', 'Deep Link']] },
+  { id: 'data', menu: 'app-data-menu', label: '应用数据', items: [['memory', '内存 PSS/RSS'], ['preferences', 'SharedPreferences'], ['databases', 'SQLite 数据库'], ['permissions', '权限与重置'], ['performance', '实时性能监测']] },
   { id: 'controls', menu: 'device-controls-menu', label: '设备操控', items: [['scrcpy', '屏幕投屏'], ['clipboard', '剪贴板'], ['media', '截图'], ['recording', '屏幕录制'], ['tuning', '系统参数快捷调节'], ['device-actions', '快捷设备操作']] },
   { id: 'system', menu: 'system-files-menu', label: '系统与文件', items: [['explorer', '文件管理器'], ['files', '文件推送与下载'], ['network', 'Wi-Fi 与网络诊断'], ['ports', 'ADB 端口转发'], ['device-time', '设备时间'], ['settings', '系统设置']] },
 ];
@@ -491,6 +491,7 @@ function sidebarIcon(paths) { return `<svg viewBox="0 0 24 24" fill="none" strok
 const navIcons = {
   apps: 'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10M8 5l9 5',
   'play-review': 'M5 3l15 9-15 9V3z M5 3l11 12M5 21L16 9',
+  'ipa-review': 'M7 3h10q2 0 2 2v14q0 2-2 2H7q-2 0-2-2V5q0-2 2-2M10 18h4M9 8l3 3 3-3',
   'apk-info': 'M4 4h16v16H4z M8 12h8m-4-4v8',
   'package-compare': 'M3 7h18l-4-4m4 14H3l4 4',
   layout: 'M3 4h18v16H3z M3 9h18M10 9v11',
@@ -498,9 +499,11 @@ const navIcons = {
   automation: 'M5 6h14q2 0 2 2v10H3V8q0-2 2-2M12 6V2M8 11v2m8-2v2',
   incident: 'M12 3L2 20h20z M12 9v4m0 3v.2',
   logcat: 'M3 4h18v16H3z M7 9l3 3-3 3m6 0h4',
+  'crash-retrace': 'M9 3h6l1 3h3v3l-2 1v4l2 1v3h-3l-1 3H9l-1-3H5v-3l2-1v-4L5 9V6h3z M12 8v5m0 3v.2',
   deeplink: 'M10 14l4-4m-6 1l-3 3a4 4 0 005 6l4-4m2-3l3-3a4 4 0 00-5-6l-4 4',
   memory: 'M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
   preferences: 'M5 3h14v18H5z M9 8h6m-6 4h6m-6 4h4',
+  databases: 'M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
   permissions: 'M12 2L4 5v6q0 7 8 11 8-4 8-11V5z M8 12l3 3 5-6',
   performance: 'M2 12h5l3-8 4 16 3-8h5',
   scrcpy: 'M3 10V4h18v16h-8M3 14a6 6 0 016 6M3 18a2 2 0 012 2',
@@ -571,17 +574,18 @@ function applyDeviceCapabilities() {
   $('[data-side-app-tab="incident"]').classList.toggle('hidden', isIosDevice());
   $('#android-package-panel')?.classList.toggle('hidden', isIosDevice());
   $('[data-side-app-tab="permissions"]').classList.toggle('hidden', isIosDevice());
+  $('[data-side-app-tab="databases"]')?.classList.toggle('hidden', isIosDevice());
   if (typeof syncPermissionTarget === 'function') syncPermissionTarget();
   $('#log-reproduction')?.classList.toggle('hidden', isIosDevice());
   const capabilities = selectedDevice()?.capabilities || {};
-  const mapping = { apps: 'apps', logcat: 'logs', deeplink: 'deepLink', memory: 'hardwareInspection', preferences: 'hardwareInspection', 'text-input': 'inputText', clipboard: 'clipboard', media: 'screenshot', recording: 'screenRecording', 'device-actions': 'quickActions', files: isIosDevice() ? 'sandboxFiles' : 'sharedFiles', 'device-time': 'settings', settings: 'settings' };
+  const mapping = { apps: 'apps', logcat: 'logs', deeplink: 'deepLink', memory: 'hardwareInspection', preferences: 'hardwareInspection', databases: 'hardwareInspection', 'text-input': 'inputText', clipboard: 'clipboard', media: 'screenshot', recording: 'screenRecording', 'device-actions': 'quickActions', files: isIosDevice() ? 'sandboxFiles' : 'sharedFiles', 'device-time': 'settings', settings: 'settings' };
   document.querySelectorAll('[data-side-app-tab]').forEach((button) => {
     if (button.dataset.sideAppTab === 'scrcpy') return;
     if (isIosPhysicalDevice() && button.closest('#device-controls-menu')) {
       button.classList.add('hidden');
       return;
     }
-    if (['incident', 'permissions'].includes(button.dataset.sideAppTab)) return;
+    if (['incident', 'permissions', 'databases'].includes(button.dataset.sideAppTab)) return;
     if (button.dataset.sideAppTab === 'text-input') {
       button.classList.toggle('hidden', isIosDevice() || !hasCapability('inputText'));
       return;
@@ -947,6 +951,7 @@ document.addEventListener('dragenter', (event) => {
   $('#file-drop-overlay strong').textContent = filePushBusy ? '正在推送，请等待当前批次完成' : `松开文件，目标：${selectedDevice()?.model || state.selectedSerial || '设备（请先选择）'}`;
   $('#file-drop-overlay span').textContent = isIosDevice() ? 'iOS Simulator 写入所选应用 Documents 目录' : 'APK / AAB 先解析并确认安装；其他文件推送至 Download（同名覆盖）';
   if (document.querySelector('#app-debug-panel:not(.hidden) #app-tab-play-review:not(.hidden)')) { $('#file-drop-overlay strong').textContent = '松开以检查 APK 或 AAB'; $('#file-drop-overlay span').textContent = '仅本地分析，无需设备'; }
+  if (document.querySelector('#app-debug-panel:not(.hidden) #app-tab-ipa-review:not(.hidden)')) { $('#file-drop-overlay strong').textContent = '松开以离线体检 .ipa 安装包'; $('#file-drop-overlay span').textContent = '仅本地分析，无需连接手机'; }
   if (document.querySelector('#app-debug-panel:not(.hidden) #app-tab-cert-viewer:not(.hidden)')) {
     $('#file-drop-overlay strong').textContent = '松开以选择签名文件';
     $('#file-drop-overlay span').textContent = '仅在本机读取，不推送到设备';
@@ -963,6 +968,11 @@ document.addEventListener('drop', (event) => {
   const items = Array.from(event.dataTransfer.items || []);
   if (items.some((item) => item.webkitGetAsEntry?.()?.isDirectory)) { notifyFilePush('暂不支持文件夹，请选择文件，或先将文件夹压缩。'); return; }
   const files = Array.from(event.dataTransfer.files);
+  if (document.querySelector('#app-debug-panel:not(.hidden) #app-tab-ipa-review:not(.hidden)') || (files.length === 1 && /\.ipa$/i.test(files[0].name))) {
+    if (typeof openIpaReviewPage === 'function') openIpaReviewPage();
+    if (typeof inspectIpaFiles === 'function') inspectIpaFiles(files);
+    return;
+  }
   if (document.querySelector("#app-debug-panel:not(.hidden) #app-tab-play-review:not(.hidden)")) { reviewPlayFiles(files); return; }
   if ((!$('#app-tab-package-compare').classList.contains('hidden') && !$('#app-debug-panel').classList.contains('hidden')) || (files.length === 2 && files.every((file) => /\.apk$/i.test(file.name)))) {
     acceptComparisonDrop(files, event.target.closest?.('[data-comparison-side]')?.dataset.comparisonSide);

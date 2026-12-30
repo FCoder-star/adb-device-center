@@ -2135,3 +2135,122 @@ select:not([multiple]):not([size]) {
   .pane-folded #rail button { width:34px; }
   #rail-saved { margin:0; }
 }
+
+/* P1 feature suite: automation wait/failure, crash retrace, play review diff, SQLite grid */
+.automation-wait-panel {
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  background: var(--chrome);
+  margin: 8px 0 12px;
+}
+.automation-wait-panel summary { cursor: pointer; font-size: 13px; color: var(--accent); font-weight: 600; }
+.automation-wait-panel .app-toolbar { margin: 10px 0 2px; }
+.inline-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+#app-tab-automation .bench-list li { cursor: pointer; padding: 5px 8px; border-radius: 6px; }
+#app-tab-automation .bench-list li.selected { background: var(--accent-dim); color: var(--accent); }
+#app-tab-automation .bench-list li.running { outline: 1px solid var(--accent-border); }
+.automation-failure {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--red-border);
+  background: var(--red-dim);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 10px;
+}
+.automation-failure-img {
+  max-width: 260px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.review-share-bar { margin-top: 10px; }
+.review-diff-card { border-color: var(--accent-border); }
+.crash-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.crash-list {
+  display: grid;
+  gap: 8px;
+  max-height: 520px;
+  overflow-y: auto;
+}
+.crash-item {
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-soft);
+  background: var(--chrome);
+  color: var(--text);
+  cursor: pointer;
+}
+.crash-item:hover, .crash-item.active {
+  border-color: var(--accent-border);
+  background: var(--accent-dim);
+}
+.crash-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.crash-item-head small { color: var(--faint); font-size: 11px; margin-left: auto; }
+.crash-item p { margin: 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.crash-editor { display: grid; gap: 12px; min-width: 0; }
+.crash-box-label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.crash-editor textarea {
+  width: 100%;
+  min-height: 150px;
+  font-family: var(--mono);
+  font-size: 12px;
+  background: var(--field);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  resize: vertical;
+}
+.crash-output {
+  margin: 0;
+  min-height: 150px;
+  max-height: 360px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  background: var(--inset);
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  padding: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tag.danger { background: var(--red-dim); border-color: var(--red-border); color: var(--red); }
+.tag.warn { background: var(--amber-dim); border-color: var(--amber-border); color: var(--amber); }
+.db-schema {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+  font-size: 12px;
+}
+.db-grid { overflow-x: auto; margin-top: 8px; }
+.db-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: var(--mono);
+}
+.db-table th, .db-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line-soft);
+  text-align: left;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.db-table th { background: var(--chrome); color: var(--accent); position: sticky; top: 0; }
+.db-table tr:hover td { background: var(--surface); }
+@media (max-width: 840px) {
+  .crash-layout { grid-template-columns: minmax(0, 1fr); }
+}
+

@@ -312,6 +312,144 @@ Future<Map<String, Object?>> _preferenceFile(
   return {'file': file, 'xml': xml, 'entries': entries};
 }
 
+Future<Map<String, Object?>> _databases(
+  String serial,
+  String packageName,
+) async {
+  if (_isIosSimulator(serial)) {
+    return {
+      'available': false,
+      'reason': 'SQLite run-as 查看仅支持 Android；iOS 模拟器请在「文件」中访问沙盒目录。',
+    };
+  }
+  _validateSerial(serial);
+  _validatePackageName(packageName);
+  final adb = await _requireAdb();
+  if (!await _canRunAs(adb, serial, packageName)) {
+    return {
+      'available': false,
+      'reason': '此应用不可使用 run-as；通常只有 debuggable 包可只读查看 SQLite 数据库。',
+    };
+  }
+  final result = await _run(adb, [
+    '-s',
+    serial,
+    'shell',
+    'run-as',
+    packageName,
+    'find',
+    'databases',
+    '-maxdepth',
+    '1',
+    '-type',
+    'f',
+  ]);
+  return {
+    'available': true,
+    'files': parseDatabaseFileList(result.stdout as String),
+  };
+}
+
+Future<Map<String, Object?>> _databaseTables(
+  String serial,
+  String packageName,
+  String dbName,
+) async {
+  if (_isIosSimulator(serial)) throw UnsupportedError('仅支持 Android');
+  _validateSerial(serial);
+  _validatePackageName(packageName);
+  validateDatabaseFileName(dbName);
+  final adb = await _requireAdb();
+  if (!await _canRunAs(adb, serial, packageName)) {
+    throw StateError('此应用不可使用 run-as');
+  }
+  final pulled = await pullAndroidDatabase(adb, serial, packageName, dbName);
+  try {
+    return await inspectSqliteFileTables(pulled.dbFile);
+  } finally {
+    if (await pulled.dir.exists()) await pulled.dir.delete(recursive: true);
+  }
+}
+
+Future<Map<String, Object?>> _databaseRows(
+  String serial,
+  String packageName,
+  String dbName,
+  String tableName, {
+  int limit = 50,
+  int offset = 0,
+}) async {
+  if (_isIosSimulator(serial)) throw UnsupportedError('仅支持 Android');
+  _validateSerial(serial);
+  _validatePackageName(packageName);
+  validateDatabaseFileName(dbName);
+  final adb = await _requireAdb();
+  if (!await _canRunAs(adb, serial, packageName)) {
+    throw StateError('此应用不可使用 run-as');
+  }
+  final pulled = await pullAndroidDatabase(adb, serial, packageName, dbName);
+  try {
+    return await querySqliteFileTable(
+      pulled.dbFile,
+      tableName,
+      limit: limit,
+      offset: offset,
+    );
+  } finally {
+    if (await pulled.dir.exists()) await pulled.dir.delete(recursive: true);
+  }
+}
+
+Future<void> _exportDatabase(
+  HttpRequest request,
+  String serial,
+  String packageName,
+  String dbName,
+) async {
+  if (_isIosSimulator(serial)) throw UnsupportedError('仅支持 Android');
+  _validateSerial(serial);
+  _validatePackageName(packageName);
+  validateDatabaseFileName(dbName);
+  final format = request.uri.queryParameters['format'] ?? 'db';
+  final table = request.uri.queryParameters['table'] ?? '';
+  final adb = await _requireAdb();
+  if (!await _canRunAs(adb, serial, packageName)) {
+    throw StateError('此应用不可使用 run-as');
+  }
+  final pulled = await pullAndroidDatabase(adb, serial, packageName, dbName);
+  try {
+    request.response.headers.set('cache-control', 'no-store');
+    if (format == 'csv') {
+      if (table.isEmpty) throw ArgumentError('请指定要导出的表名');
+      final queried = await querySqliteFileTable(
+        pulled.dbFile,
+        table,
+        limit: 500,
+        offset: 0,
+      );
+      final columns = (queried['columnNames'] as List).cast<String>();
+      final rows = (queried['rows'] as List).cast<Map<String, Object?>>();
+      final csv = formatRowsAsCsv(columns, rows);
+      final safeName = '${dbName}_$table'.replaceAll(RegExp(r'[^A-Za-z0-9_.-]+'), '_');
+      request.response.headers.contentType =
+          ContentType('text', 'csv', charset: 'utf-8');
+      request.response.headers
+          .set('content-disposition', 'attachment; filename="$safeName.csv"');
+      request.response.write(csv);
+      await request.response.close();
+      return;
+    }
+    if (format != 'db') throw ArgumentError('仅支持 db 或 csv 导出格式');
+    request.response.headers.contentType = ContentType.binary;
+    request.response.headers
+        .set('content-disposition', 'attachment; filename="$dbName"');
+    await request.response.addStream(pulled.dbFile.openRead());
+    await request.response.close();
+  } finally {
+    if (await pulled.dir.exists()) await pulled.dir.delete(recursive: true);
+  }
+}
+
 Future<Map<String, Object?>> _appAction(
   Map<String, dynamic> body,
   String serial,

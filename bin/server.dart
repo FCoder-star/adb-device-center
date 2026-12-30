@@ -15,6 +15,10 @@ import 'process_runner.dart';
 import 'uploads.dart';
 import 'ios_install.dart';
 import 'local_presets.dart';
+import 'automation_scripts.dart';
+import 'crash_retrace.dart';
+import 'sqlite_inspector.dart';
+import 'ipa_inspector.dart';
 import 'runtime_paths.dart';
 
 part 'server_devices.dart';
@@ -72,6 +76,8 @@ final _scrcpy = ScrcpyManager(findExecutable: () async {
 const _port = 17321;
 final _publicDirectory = Directory(_runtimePaths.publicDir);
 final _localPresets = LocalPresets(_runtimePaths.localPresetsFile);
+final _automationScripts =
+    AutomationScriptsStore(_runtimePaths.automationScriptsFile);
 
 final _recordings = <String, _ScreenRecording>{};
 final _recordingFiles = <String, _ScreenRecording>{};

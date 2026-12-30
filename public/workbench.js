@@ -468,41 +468,302 @@ async function benchScreenshot(serial) {
 }
 
 const gestureScripts = new Map();
-benchTool('automation', '自动化测试', '在下方设备截图上操作即执行并录制。脚本按设备保留到窗口关闭。回放前请恢复起始页面。', (body, send, status) => {
+function formatAutomationStep(step) {
+  if (step.type === 'wait-node') {
+    const modeLabel = { any: '任意属性', text: '文本', resourceId: '资源 ID', desc: '描述' }[step.matchBy] || '任意属性';
+    return '等待控件 [' + modeLabel + '] "' + step.query + '"（' + (step.timeoutSec || 10) + 's' + (step.tapOnMatch ? ' · 出现后点击' : '') + '）';
+  }
+  if (step.type === 'wait') {
+    const sec = Number(((step.ms || 1000) / 1000).toFixed(1));
+    return '等待 ' + sec + ' 秒';
+  }
+  return ({ tap: '点击', swipe: '滑动 / 长按', back: '返回', home: '主页' })[step.type] +
+    (step.x == null ? '' : ' (' + step.x + ', ' + step.y + ')') +
+    (step.endX == null ? '' : ' → (' + step.endX + ', ' + step.endY + ')');
+}
+function findLayoutNodeMatch(xml, step) {
+  const tree = new DOMParser().parseFromString(xml, 'application/xml');
+  const needle = String(step.query || '').trim().toLowerCase();
+  if (!needle) return null;
+  for (const node of tree.querySelectorAll('node')) {
+    const attr = name => node.getAttribute(name) || '';
+    const hidden = attr('password') === 'true';
+    const text = hidden ? '' : attr('text');
+    const resourceId = attr('resource-id');
+    const desc = hidden ? '' : attr('content-desc');
+    const hay = step.matchBy === 'text' ? text
+      : step.matchBy === 'resourceId' ? resourceId
+      : step.matchBy === 'desc' ? desc
+      : [text, resourceId, desc].join(' ');
+    if (!hay.toLowerCase().includes(needle)) continue;
+    const bounds = (attr('bounds').match(/-?\d+/g) || []).map(Number);
+    if (bounds.length !== 4 || bounds[2] <= bounds[0] || bounds[3] <= bounds[1]) continue;
+    return {
+      x: Math.round((bounds[0] + bounds[2]) / 2),
+      y: Math.round((bounds[1] + bounds[3]) / 2),
+      bounds,
+      label: text || desc || resourceId || attr('class'),
+    };
+  }
+  return null;
+}
+
+benchTool('automation', '自动化测试', '在下方设备截图上操作即执行并录制。支持保存到本机、JSON 导入导出、等待控件出现及步骤失败自动截图。回放前请恢复起始页面。', (body, send, status) => {
   const serial = state.selectedSerial;
   const steps = gestureScripts.get(serial) || [];
   gestureScripts.set(serial, steps);
-  body.innerHTML = '<div class="app-toolbar"></div><div class="bench-split"><div></div><ol class="bench-list"></ol></div>';
-  const bar = body.firstChild, screen = body.querySelector('.bench-split div'), list = body.querySelector('ol');
-  let busy = false, cancelled = false, image;
+  body.innerHTML = `
+    <div class="app-toolbar" data-auto-persist>
+      <select aria-label="已保存脚本"><option value="">未选择已保存脚本</option></select>
+      <input type="text" placeholder="输入脚本名称" maxlength="120" aria-label="脚本名称">
+      <button class="button" type="button" data-save-script>保存脚本</button>
+      <button class="button" type="button" data-delete-script>删除脚本</button>
+      <button class="button" type="button" data-export-script>导出 JSON</button>
+      <label class="button">导入 JSON<input type="file" accept=".json,application/json" hidden data-import-script></label>
+    </div>
+    <div class="app-toolbar" data-auto-actions></div>
+    <details class="automation-wait-panel">
+      <summary>+ 添加「等待控件」步骤（基于无障碍树）</summary>
+      <div class="app-toolbar">
+        <select aria-label="匹配属性" data-wait-by>
+          <option value="any">文本 / ID / 描述</option>
+          <option value="text">文本 (text)</option>
+          <option value="resourceId">资源 ID (resource-id)</option>
+          <option value="desc">内容描述 (content-desc)</option>
+        </select>
+        <input type="text" placeholder="输入要等待的文字或资源 ID" maxlength="200" data-wait-query>
+        <label class="inline-check">超时(秒)<input type="number" min="1" max="60" value="10" style="width:68px" data-wait-timeout></label>
+        <label class="inline-check"><input type="checkbox" data-wait-tap>出现后自动点击</label>
+        <button class="button primary" type="button" data-add-wait>加入步骤</button>
+      </div>
+    </details>
+    <div class="bench-split"><div></div><ol class="bench-list"></ol></div>
+    <div class="automation-failure hidden" data-failure-box></div>`;
+
+  const persistBar = body.querySelector('[data-auto-persist]');
+  const scriptSelect = persistBar.querySelector('select');
+  const scriptName = persistBar.querySelector('input[type=text]');
+  const bar = body.querySelector('[data-auto-actions]');
+  const screen = body.querySelector('.bench-split div');
+  const list = body.querySelector('ol');
+  const failureBox = body.querySelector('[data-failure-box]');
+
+  let busy = false, cancelled = false, image, selectedIndex = -1, activeIndex = -1;
+  let savedScripts = [];
+  let failureShotUrl = '';
   const observer = new MutationObserver(() => {
-    if (!body.isConnected || body.closest('.hidden')) { cancelled = true; observer.disconnect(); }
+    if (!body.isConnected || body.closest('.hidden')) {
+      cancelled = true;
+      if (failureShotUrl) { URL.revokeObjectURL(failureShotUrl); failureShotUrl = ''; }
+      observer.disconnect();
+    }
   });
-  observer.observe($('#app-debug-panel'), {attributes:true, attributeFilter:['class'], childList:true, subtree:true});
+  observer.observe($('#app-debug-panel'), { attributes: true, attributeFilter: ['class'], childList: true, subtree: true });
   const active = () => body.isConnected && !body.closest('.hidden') && state.selectedSerial === serial && !cancelled;
-  const delay = ms => new Promise(resolve => setTimeout(resolve,ms));
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  function clearFailure() {
+    if (failureShotUrl) { URL.revokeObjectURL(failureShotUrl); failureShotUrl = ''; }
+    failureBox.classList.add('hidden');
+    failureBox.replaceChildren();
+  }
+
+  async function captureFailureSnapshot(stepIndex, step, errorMessage) {
+    clearFailure();
+    failureBox.classList.remove('hidden');
+    const head = document.createElement('div');
+    head.className = 'bench-row';
+    head.innerHTML = `<strong>第 ${stepIndex + 1} 步失败</strong><code>${escapeHtml(formatAutomationStep(step))}</code><small style="color:var(--red)">${escapeHtml(errorMessage)}</small>`;
+    failureBox.append(head);
+    try {
+      const response = await fetch('/api/devices/' + encodeURIComponent(serial) + '/screenshot', { cache: 'no-store' });
+      if (!response.ok || !body.isConnected) return;
+      const blob = await response.blob();
+      failureShotUrl = URL.createObjectURL(blob);
+      const img = document.createElement('img');
+      img.src = failureShotUrl;
+      img.alt = '步骤失败自动截图';
+      img.className = 'automation-failure-img';
+      const download = benchButton(failureBox, '下载失败截图', () => saveBlobDownload(blob, 'automation-fail-step-' + (stepIndex + 1) + '.png'));
+      failureBox.append(img, download);
+    } catch (_) {}
+  }
+
   function redraw() {
     list.replaceChildren();
-    for (const s of steps) {
+    steps.forEach((s, idx) => {
       const item = document.createElement('li');
-      item.textContent = ({tap:'点击',swipe:'滑动 / 长按',back:'返回',home:'主页',wait:'等待 1 秒'})[s.type] +
-        (s.x == null ? '' : ' (' + s.x + ', ' + s.y + ')') + (s.endX == null ? '' : ' → (' + s.endX + ', ' + s.endY + ')');
+      item.textContent = formatAutomationStep(s);
+      item.classList.toggle('selected', idx === selectedIndex);
+      item.classList.toggle('running', idx === activeIndex);
+      item.onclick = () => {
+        if (busy) return;
+        selectedIndex = selectedIndex === idx ? -1 : idx;
+        redraw();
+      };
       list.append(item);
+    });
+  }
+
+  function renderScriptPicker(keepId = '') {
+    scriptSelect.replaceChildren(new Option('未选择已保存脚本', ''));
+    for (const item of savedScripts) {
+      scriptSelect.add(new Option(item.name + '（' + item.steps.length + ' 步）', item.id));
+    }
+    if (keepId && savedScripts.some(item => item.id === keepId)) {
+      scriptSelect.value = keepId;
     }
   }
+
+  async function loadSavedScripts() {
+    try {
+      const data = await api('/api/local/automation-scripts', { headers: { 'X-Device-Center-Local': '1' } });
+      if (!body.isConnected) return;
+      savedScripts = Array.isArray(data.scripts) ? data.scripts : [];
+      renderScriptPicker(scriptSelect.value);
+    } catch (_) {}
+  }
+
+  async function persistSavedScripts(nextScripts, keepId, message) {
+    await api('/api/local/automation-scripts', {
+      method: 'POST',
+      headers: { 'X-Device-Center-Local': '1' },
+      body: JSON.stringify({ scripts: nextScripts }),
+    });
+    savedScripts = nextScripts;
+    renderScriptPicker(keepId);
+    status.textContent = message;
+  }
+
+  scriptSelect.onchange = () => {
+    const found = savedScripts.find(item => item.id === scriptSelect.value);
+    if (!found || busy) return;
+    steps.splice(0, steps.length, ...found.steps.map(step => ({ ...step })));
+    scriptName.value = found.name;
+    selectedIndex = -1;
+    clearFailure();
+    redraw();
+    status.textContent = '已加载脚本「' + found.name + '」（' + steps.length + ' 步）';
+  };
+
+  persistBar.querySelector('[data-save-script]').onclick = async () => {
+    if (busy) return;
+    const name = scriptName.value.trim();
+    if (!name) { status.textContent = '请先输入脚本名称'; return; }
+    if (!steps.length) { status.textContent = '当前脚本为空，请先录制或添加步骤'; return; }
+    const existing = savedScripts.find(item => item.id === scriptSelect.value || item.name === name);
+    const id = existing ? existing.id : createUniqueId();
+    const record = { id, name, updatedAt: new Date().toISOString(), steps: steps.map(step => ({ ...step })) };
+    const next = existing ? savedScripts.map(item => item.id === id ? record : item) : [...savedScripts, record];
+    try {
+      await persistSavedScripts(next, id, '已保存脚本「' + name + '」到本机');
+    } catch (error) { status.textContent = error.message; }
+  };
+
+  persistBar.querySelector('[data-delete-script]').onclick = async () => {
+    if (busy) return;
+    const found = savedScripts.find(item => item.id === scriptSelect.value);
+    if (!found) { status.textContent = '请先选择要删除的已保存脚本'; return; }
+    if (!confirm('确认删除已保存脚本「' + found.name + '」？')) return;
+    try {
+      await persistSavedScripts(savedScripts.filter(item => item.id !== found.id), '', '已删除脚本「' + found.name + '」');
+      scriptName.value = '';
+    } catch (error) { status.textContent = error.message; }
+  };
+
+  persistBar.querySelector('[data-export-script]').onclick = () => {
+    if (!steps.length) { status.textContent = '当前脚本为空，无法导出'; return; }
+    const name = scriptName.value.trim() || ('automation-' + serial);
+    const payload = { version: 1, name, exportedAt: new Date().toISOString(), steps };
+    saveBlobDownload(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), name.replace(/[^\w.-]+/g, '_') + '.json');
+    status.textContent = '已导出 JSON 脚本';
+  };
+
+  const importInput = persistBar.querySelector('[data-import-script]');
+  importInput.onchange = async () => {
+    const file = importInput.files[0];
+    importInput.value = '';
+    if (!file || busy) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const importedSteps = Array.isArray(parsed) ? parsed : parsed?.steps;
+      if (!Array.isArray(importedSteps) || !importedSteps.length) throw new Error('JSON 中缺少有效 steps 数组');
+      const allowed = new Set(['tap', 'swipe', 'back', 'home', 'wait', 'wait-node']);
+      if (!importedSteps.every(step => step && typeof step === 'object' && allowed.has(step.type))) {
+        throw new Error('JSON 中包含不支持的步骤类型');
+      }
+      steps.splice(0, steps.length, ...importedSteps.map(step => ({ ...step })));
+      if (parsed?.name && typeof parsed.name === 'string') scriptName.value = parsed.name;
+      selectedIndex = -1;
+      clearFailure();
+      redraw();
+      status.textContent = '已导入 ' + steps.length + ' 步，可直接回放或点击保存脚本';
+    } catch (error) { status.textContent = '导入失败：' + error.message; }
+  };
+
+  body.querySelector('[data-add-wait]').onclick = () => {
+    if (busy) return;
+    const matchBy = body.querySelector('[data-wait-by]').value;
+    const query = body.querySelector('[data-wait-query]').value.trim();
+    const timeoutSec = Math.max(1, Math.min(60, Number(body.querySelector('[data-wait-timeout]').value) || 10));
+    const tapOnMatch = body.querySelector('[data-wait-tap]').checked;
+    if (!query) { status.textContent = '请输入要等待的文本或资源 ID'; return; }
+    steps.push({ type: 'wait-node', matchBy, query, timeoutSec, tapOnMatch });
+    body.querySelector('[data-wait-query]').value = '';
+    redraw();
+    status.textContent = '已添加等待控件步骤 · 共 ' + steps.length + ' 步';
+  };
+
+  async function waitForNode(step, stepIdx, total) {
+    const timeoutMs = (step.timeoutSec || 10) * 1000;
+    const deadline = Date.now() + timeoutMs;
+    while (active()) {
+      const remain = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      status.textContent = '执行 ' + (stepIdx + 1) + ' / ' + total + ' · 等待控件 "' + step.query + '"（剩余 ' + remain + 's）';
+      try {
+        const { xml } = await api('/api/workbench', { method: 'POST', body: JSON.stringify({ action: 'layout', serial }) });
+        const hit = findLayoutNodeMatch(xml, step);
+        if (hit) {
+          if (step.tapOnMatch) {
+            await api('/api/workbench', { method: 'POST', body: JSON.stringify({ action: 'gesture', type: 'tap', x: hit.x, y: hit.y, serial }) });
+            await delay(450);
+          }
+          return hit;
+        }
+      } catch (_) {}
+      if (Date.now() >= deadline) {
+        throw new Error('等待控件超时（' + (step.timeoutSec || 10) + 's）：未找到 "' + step.query + '"');
+      }
+      await delay(650);
+    }
+    return null;
+  }
+
   async function perform(sequence, record = false) {
     if (busy) return;
     busy = true;
     cancelled = false;
+    activeIndex = -1;
+    if (!record && sequence.length) clearFailure();
     status.textContent = '读取画面…';
+    let failedStepIndex = -1;
+    let failedStep = null;
     try {
-      for (const [i,step] of sequence.entries()) {
+      for (const [i, step] of sequence.entries()) {
         if (!active()) break;
-        status.textContent = '执行 ' + (i+1) + ' / ' + sequence.length;
-        if (step.type === 'wait') await delay(1000);
-        else {
-          if (step.width && (image?.naturalWidth !== step.width || image?.naturalHeight !== step.height)) throw new Error('画面尺寸变化，请重新录制');
-          await api('/api/workbench',{method:'POST',body:JSON.stringify({...step,action:'gesture',serial})});
+        failedStepIndex = i;
+        failedStep = step;
+        if (!record) { activeIndex = i; redraw(); }
+        status.textContent = '执行 ' + (i + 1) + ' / ' + sequence.length;
+        if (step.type === 'wait') {
+          await delay(step.ms || 1000);
+        } else if (step.type === 'wait-node') {
+          await waitForNode(step, i, sequence.length);
+        } else {
+          if (step.width && (image?.naturalWidth !== step.width || image?.naturalHeight !== step.height)) {
+            throw new Error('画面尺寸变化，请重新录制');
+          }
+          await api('/api/workbench', { method: 'POST', body: JSON.stringify({ ...step, action: 'gesture', serial }) });
           await delay(450);
         }
         if (record) { steps.push(step); redraw(); }
@@ -511,9 +772,18 @@ benchTool('automation', '自动化测试', '在下方设备截图上操作即执
       }
       if (!sequence.length) await capture();
       status.textContent = active() ? '就绪 · 已记录 ' + steps.length + ' 步' : '已停止';
-    } catch (error) { status.textContent = error.message; }
-    finally { busy = false; }
+    } catch (error) {
+      status.textContent = error.message;
+      if (!record && failedStep && active()) {
+        await captureFailureSnapshot(failedStepIndex, failedStep, error.message);
+      }
+    } finally {
+      activeIndex = -1;
+      busy = false;
+      redraw();
+    }
   }
+
   async function capture() {
     image = await benchScreenshot(serial);
     image.className = 'bench-screen';
@@ -522,28 +792,56 @@ benchTool('automation', '自动化测试', '在下方设备截图上操作即执
     let start;
     function point(e) {
       const rect = image.getBoundingClientRect();
-      const scale = (offset,size,n) => Math.max(0,Math.min(n-1,Math.floor(offset*n/size)));
-      return [scale(e.clientX-rect.left,rect.width,image.naturalWidth),scale(e.clientY-rect.top,rect.height,image.naturalHeight)];
+      const scale = (offset, size, n) => Math.max(0, Math.min(n - 1, Math.floor(offset * n / size)));
+      return [scale(e.clientX - rect.left, rect.width, image.naturalWidth), scale(e.clientY - rect.top, rect.height, image.naturalHeight)];
     }
     image.onpointerdown = e => {
       if (!busy && e.button === 0) { image.setPointerCapture(e.pointerId); start = [...point(e), Date.now()]; }
     };
     image.onpointerup = e => {
       if (!start || busy) return;
-      const [x,y,time] = start, [endX,endY] = point(e);
+      const [x, y, time] = start, [endX, endY] = point(e);
       start = null;
-      const ms = Math.min(5000,Date.now()-time);
-      const step = {x,y,width:image.naturalWidth,height:image.naturalHeight};
-      perform([Math.hypot(x-endX,y-endY)<12 && ms<450 ? {...step,type:'tap'} : {...step,type:'swipe',endX,endY,ms}],true);
+      const ms = Math.min(5000, Date.now() - time);
+      const step = { x, y, width: image.naturalWidth, height: image.naturalHeight };
+      perform([Math.hypot(x - endX, y - endY) < 12 && ms < 450 ? { ...step, type: 'tap' } : { ...step, type: 'swipe', endX, endY, ms }], true);
     };
   }
-  for (const [type,label] of Object.entries({back:'返回键',home:'主页键',wait:'等待 1 秒'})) benchButton(bar,label,()=>perform([{type}],true));
-  benchButton(bar,'更新画面',()=>perform([]));
-  benchButton(bar,'撤销记录',()=>{ if (!busy) { steps.pop(); redraw(); } });
-  benchButton(bar,'清空脚本',()=>{ if (!busy && confirm('清空当前设备脚本？')) { steps.length = 0; redraw(); } });
-  benchButton(bar,'回放',()=>{ if (!busy && steps.length && confirm('将在 ' + serial + ' 实际执行 ' + steps.length + ' 步，请确认页面及操作安全。')) perform([...steps]); });
-  benchButton(bar,'停止',()=>{ cancelled = true; });
+
+  for (const [type, label] of Object.entries({ back: '返回键', home: '主页键', wait: '等待 1 秒' })) {
+    benchButton(bar, label, () => perform([{ type }], true));
+  }
+  benchButton(bar, '更新画面', () => perform([]));
+  benchButton(bar, '撤销记录', () => {
+    if (!busy) {
+      if (selectedIndex >= 0 && selectedIndex < steps.length) {
+        steps.splice(selectedIndex, 1);
+        selectedIndex = -1;
+      } else {
+        steps.pop();
+      }
+      redraw();
+    }
+  });
+  benchButton(bar, '上移', () => {
+    if (!busy && selectedIndex > 0) {
+      [steps[selectedIndex - 1], steps[selectedIndex]] = [steps[selectedIndex], steps[selectedIndex - 1]];
+      selectedIndex--;
+      redraw();
+    }
+  });
+  benchButton(bar, '下移', () => {
+    if (!busy && selectedIndex >= 0 && selectedIndex < steps.length - 1) {
+      [steps[selectedIndex + 1], steps[selectedIndex]] = [steps[selectedIndex], steps[selectedIndex + 1]];
+      selectedIndex++;
+      redraw();
+    }
+  });
+  benchButton(bar, '清空脚本', () => { if (!busy && confirm('清空当前设备脚本？')) { steps.length = 0; selectedIndex = -1; clearFailure(); redraw(); } });
+  benchButton(bar, '回放', () => { if (!busy && steps.length && confirm('将在 ' + serial + ' 实际执行 ' + steps.length + ' 步，请确认页面及操作安全。')) perform([...steps]); });
+  benchButton(bar, '停止', () => { cancelled = true; });
   redraw();
+  loadSavedScripts();
   perform([]);
 });
 

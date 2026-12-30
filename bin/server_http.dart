@@ -40,6 +40,7 @@ Future<void> _handle(HttpRequest request) async {
     const binaryUploadPaths = {
       '/api/packages/play-review',
       '/api/packages/inspect',
+      '/api/packages/ipa-inspect',
     };
     final isBinaryUpload =
         binaryUploadPaths.contains(path) ||
@@ -73,6 +74,48 @@ Future<void> _handle(HttpRequest request) async {
         {'error': '不支持的请求'},
         statusCode: HttpStatus.methodNotAllowed,
       );
+    }
+    if (path == '/api/local/automation-scripts') {
+      if (!_requireLocalRequest(
+        request,
+        requireLocalHeader: true,
+        error: '请从本地页面管理自动化脚本',
+      )) {
+        return;
+      }
+      request.response.headers.set('cache-control', 'no-store');
+      if (request.method == 'GET') {
+        return _json(request, {'scripts': await _automationScripts.read()});
+      }
+      if (request.method == 'POST' &&
+          request.headers.contentType?.mimeType == 'application/json') {
+        await _automationScripts.save((await _body(request))['scripts']);
+        return _json(request, {'success': true});
+      }
+      return _json(
+        request,
+        {'error': '不支持的请求'},
+        statusCode: HttpStatus.methodNotAllowed,
+      );
+    }
+    if (path == '/api/local/retrace' && request.method == 'POST') {
+      if (!_requireLocalRequest(
+        request,
+        requireJson: true,
+        requireLocalHeader: true,
+        error: '请从本地页面执行堆栈反混淆',
+      )) {
+        return;
+      }
+      request.response.headers.set('cache-control', 'no-store');
+      final body = await _body(request, maxBytes: 32 * 1024 * 1024);
+      final trace = body['trace'];
+      final mapping = body['mapping'];
+      if (trace is! String || mapping is! String) {
+        throw ArgumentError('请提供堆栈文本与 mapping.txt 内容');
+      }
+      final parsed = ProguardMapping.parse(mapping);
+      return _json(request, parsed.retrace(trace));
     }
     if (isMutating &&
         path.startsWith('/api/') &&
@@ -133,6 +176,9 @@ Future<void> _handle(HttpRequest request) async {
     }
     if (path == '/api/packages/play-review' && request.method == 'POST') {
       return _json(request, await reviewUpload(request));
+    }
+    if (path == '/api/packages/ipa-inspect' && request.method == 'POST') {
+      return _json(request, await inspectIpaUpload(request));
     }
     if (path == '/api/packages/inspect' && request.method == 'POST') {
       return _json(request, await _androidArtifacts.prepare(request, '', compareOnly: true));
@@ -392,6 +438,62 @@ Future<void> _handle(HttpRequest request) async {
           Uri.decodeComponent(prefFileMatch.group(3)!),
         ),
       );
+    final dbsMatch = RegExp(
+      r'^/api/devices/([^/]+)/apps/([^/]+)/databases$',
+    ).firstMatch(path);
+    if (dbsMatch != null && request.method == 'GET') {
+      return _json(
+        request,
+        await _databases(
+          Uri.decodeComponent(dbsMatch.group(1)!),
+          Uri.decodeComponent(dbsMatch.group(2)!),
+        ),
+      );
+    }
+    final dbTablesMatch = RegExp(
+      r'^/api/devices/([^/]+)/apps/([^/]+)/databases/([^/]+)/tables$',
+    ).firstMatch(path);
+    if (dbTablesMatch != null && request.method == 'GET') {
+      return _json(
+        request,
+        await _databaseTables(
+          Uri.decodeComponent(dbTablesMatch.group(1)!),
+          Uri.decodeComponent(dbTablesMatch.group(2)!),
+          Uri.decodeComponent(dbTablesMatch.group(3)!),
+        ),
+      );
+    }
+    final dbRowsMatch = RegExp(
+      r'^/api/devices/([^/]+)/apps/([^/]+)/databases/([^/]+)/tables/([^/]+)$',
+    ).firstMatch(path);
+    if (dbRowsMatch != null && request.method == 'GET') {
+      final limit =
+          int.tryParse(request.uri.queryParameters['limit'] ?? '') ?? 50;
+      final offset =
+          int.tryParse(request.uri.queryParameters['offset'] ?? '') ?? 0;
+      return _json(
+        request,
+        await _databaseRows(
+          Uri.decodeComponent(dbRowsMatch.group(1)!),
+          Uri.decodeComponent(dbRowsMatch.group(2)!),
+          Uri.decodeComponent(dbRowsMatch.group(3)!),
+          Uri.decodeComponent(dbRowsMatch.group(4)!),
+          limit: limit,
+          offset: offset,
+        ),
+      );
+    }
+    final dbExportMatch = RegExp(
+      r'^/api/devices/([^/]+)/apps/([^/]+)/databases/([^/]+)/export$',
+    ).firstMatch(path);
+    if (dbExportMatch != null && request.method == 'GET') {
+      return await _exportDatabase(
+        request,
+        Uri.decodeComponent(dbExportMatch.group(1)!),
+        Uri.decodeComponent(dbExportMatch.group(2)!),
+        Uri.decodeComponent(dbExportMatch.group(3)!),
+      );
+    }
     final filePushMatch = RegExp(
       r'^/api/devices/([^/]+)/files/push$',
     ).firstMatch(path);
@@ -579,14 +681,18 @@ Future<void> _handle(HttpRequest request) async {
   }
 }
 
-Future<Map<String, dynamic>> _body(HttpRequest request) async {
+Future<Map<String, dynamic>> _body(
+  HttpRequest request, {
+  int maxBytes = 1024 * 1024,
+}) async {
   var bytes = 0;
   final builder = BytesBuilder(copy: false);
   await for (final chunk in request.timeout(const Duration(seconds: 30))) {
     bytes += chunk.length;
-    if (bytes > 1024 * 1024) {
+    if (bytes > maxBytes) {
+      final limitMb = (maxBytes / (1024 * 1024)).ceil();
       throw UploadException(
-        '请求内容不能超过 1 MiB',
+        '请求内容不能超过 $limitMb MiB',
         statusCode: HttpStatus.requestEntityTooLarge,
       );
     }
