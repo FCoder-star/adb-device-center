@@ -1,86 +1,114 @@
 $('#app-debug-panel').insertAdjacentHTML('beforeend', `
   <section id="app-tab-scrcpy" class="app-debug-content hidden">
     <div id="mirror-empty" class="hidden">
-      <svg viewBox="0 0 180 104" width="180" height="104" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <svg viewBox="0 0 184 112" width="184" height="112" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
         <defs>
-          <radialGradient id="mirror-ambient" cx="56%" cy="54%" r="44%">
-            <stop stop-color="#ffb85c" stop-opacity=".14"/><stop offset=".65" stop-color="#e39234" stop-opacity=".04"/><stop offset="1" stop-color="#e39234" stop-opacity="0"/>
+          <radialGradient id="mirror-back-amber" cx="50%" cy="50%" r="50%">
+            <stop stop-color="#ffc56e" stop-opacity=".42"/><stop offset=".55" stop-color="#e89435" stop-opacity=".14"/><stop offset="1" stop-color="#e89435" stop-opacity="0"/>
           </radialGradient>
-          <radialGradient id="mirror-cast-glow" cx="50%" cy="50%" r="50%">
-            <stop stop-color="#ffc36d" stop-opacity=".22"/><stop offset="1" stop-color="#ffc36d" stop-opacity="0"/>
+          <radialGradient id="mirror-back-cool" cx="50%" cy="50%" r="50%">
+            <stop stop-color="#e6f0ff" stop-opacity=".22"/><stop offset="1" stop-color="#e6f0ff" stop-opacity="0"/>
           </radialGradient>
           <radialGradient id="mirror-ground-shadow" cx="50%" cy="50%" r="50%">
-            <stop stop-color="#000000" stop-opacity=".62"/><stop offset="1" stop-color="#000000" stop-opacity="0"/>
+            <stop stop-color="#000000" stop-opacity=".75"/><stop offset="1" stop-color="#000000" stop-opacity="0"/>
           </radialGradient>
-          <linearGradient id="mirror-win-bg" x1="0" y1="0" x2=".85" y2="1">
-            <stop stop-color="#27262a"/><stop offset=".48" stop-color="#1a1a1d"/><stop offset="1" stop-color="#121214"/>
+          <linearGradient id="mirror-win-tint" x1="0" y1="0" x2=".9" y2="1">
+            <stop stop-color="#ffffff" stop-opacity=".2"/><stop offset=".35" stop-color="#e2e6ef" stop-opacity=".09"/><stop offset=".75" stop-color="#1c1c22" stop-opacity=".35"/><stop offset="1" stop-color="#0e0e12" stop-opacity=".55"/>
           </linearGradient>
-          <linearGradient id="mirror-win-rim" x1="0" y1="0" x2="1" y2="1">
-            <stop stop-color="#7c776f"/><stop offset=".45" stop-color="#3e3c39"/><stop offset="1" stop-color="#262524"/>
+          <linearGradient id="mirror-win-fresnel" x1="0" y1="0" x2="1" y2="1">
+            <stop stop-color="#ffffff" stop-opacity=".82"/><stop offset=".25" stop-color="#eef2fa" stop-opacity=".32"/><stop offset=".68" stop-color="#ffffff" stop-opacity=".14"/><stop offset="1" stop-color="#ffd591" stop-opacity=".52"/>
           </linearGradient>
-          <linearGradient id="mirror-top-sheen" x1="0" y1="0" x2="1" y2="0">
-            <stop stop-color="#ffffff" stop-opacity="0"/><stop offset=".35" stop-color="#fff4e0" stop-opacity=".34"/><stop offset=".7" stop-color="#ffc97a" stop-opacity=".2"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+          <linearGradient id="mirror-phone-tint" x1="0" y1="0" x2=".85" y2="1">
+            <stop stop-color="#ffffff" stop-opacity=".24"/><stop offset=".32" stop-color="#d8dce6" stop-opacity=".11"/><stop offset=".75" stop-color="#18181e" stop-opacity=".42"/><stop offset="1" stop-color="#0c0c10" stop-opacity=".62"/>
           </linearGradient>
-          <linearGradient id="mirror-glass-glare" x1="0" y1="0" x2=".7" y2="1">
-            <stop stop-color="#ffffff" stop-opacity=".075"/><stop offset=".55" stop-color="#ffffff" stop-opacity=".015"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+          <linearGradient id="mirror-phone-fresnel" x1="0" y1="0" x2=".95" y2="1">
+            <stop stop-color="#ffffff" stop-opacity=".92"/><stop offset=".22" stop-color="#f2ecdf" stop-opacity=".42"/><stop offset=".62" stop-color="#ffffff" stop-opacity=".16"/><stop offset="1" stop-color="#ffd288" stop-opacity=".68"/>
           </linearGradient>
-          <linearGradient id="mirror-phone-body" x1="0" y1="0" x2=".8" y2="1">
-            <stop stop-color="#282629"/><stop offset=".5" stop-color="#17171a"/><stop offset="1" stop-color="#101012"/>
+          <linearGradient id="mirror-curved-glare" x1="0" y1="0" x2=".4" y2="1">
+            <stop stop-color="#ffffff" stop-opacity=".24"/><stop offset=".55" stop-color="#ffffff" stop-opacity=".05"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
           </linearGradient>
-          <linearGradient id="mirror-phone-rim" x1="0" y1="0" x2=".95" y2="1">
-            <stop stop-color="#cfc3b0"/><stop offset=".32" stop-color="#736c63"/><stop offset=".72" stop-color="#353330"/><stop offset="1" stop-color="#6b563d"/>
+          <linearGradient id="mirror-top-spec" x1="0" y1="0" x2="1" y2="0">
+            <stop stop-color="#ffffff" stop-opacity="0"/><stop offset=".22" stop-color="#ffffff" stop-opacity=".9"/><stop offset=".62" stop-color="#fff0d4" stop-opacity=".4"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
           </linearGradient>
-          <linearGradient id="mirror-phone-screen" x1="0" y1="0" x2=".5" y2="1">
-            <stop stop-color="#1c1916"/><stop offset=".55" stop-color="#131315"/><stop offset="1" stop-color="#0f0f11"/>
+          <linearGradient id="mirror-caustic-bottom" x1="0" y1="0" x2="1" y2="0">
+            <stop stop-color="#ffd28a" stop-opacity="0"/><stop offset=".5" stop-color="#ffd28a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd28a" stop-opacity="0"/>
           </linearGradient>
-          <linearGradient id="mirror-edge-bounce" x1="0" y1="0" x2="0" y2="1">
-            <stop stop-color="#ffc675" stop-opacity="0"/><stop offset=".5" stop-color="#ffc675" stop-opacity=".55"/><stop offset="1" stop-color="#ffc675" stop-opacity="0"/>
+          <linearGradient id="mirror-left-refract" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#ffffff" stop-opacity=".55"/><stop offset=".45" stop-color="#ffd58f" stop-opacity=".75"/><stop offset="1" stop-color="#ffd58f" stop-opacity=".1"/>
           </linearGradient>
-          <clipPath id="mirror-win-clip"><rect x="24" y="14" width="94" height="62" rx="10"/></clipPath>
-          <clipPath id="mirror-scr-clip"><rect x="104.5" y="28.5" width="33" height="49" rx="4.5"/></clipPath>
-          <filter id="mirror-phone-drop" x="80" y="8" width="92" height="94" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-            <feDropShadow dx="-3" dy="6" stdDeviation="5" flood-color="#000000" flood-opacity=".68"/>
+          <linearGradient id="mirror-pill-glass" x1="0" y1="0" x2=".8" y2="1">
+            <stop stop-color="#ffffff" stop-opacity=".18"/><stop offset=".5" stop-color="#ffd28a" stop-opacity=".12"/><stop offset="1" stop-color="#ffffff" stop-opacity=".04"/>
+          </linearGradient>
+          <clipPath id="mirror-win-clip"><rect x="22" y="14" width="96" height="64" rx="12"/></clipPath>
+          <clipPath id="mirror-phone-clip"><rect x="100" y="18" width="46" height="72" rx="11"/></clipPath>
+          <filter id="mirror-frost-heavy" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+            <feGaussianBlur stdDeviation="8"/>
+          </filter>
+          <filter id="mirror-frost-pass" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+            <feGaussianBlur stdDeviation="4.5"/>
+          </filter>
+          <filter id="mirror-icon-glow" x="-40%" y="-40%" width="180%" height="180%" color-interpolation-filters="sRGB">
+            <feGaussianBlur stdDeviation="2.5" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <filter id="mirror-phone-drop" x="80" y="8" width="92" height="104" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+            <feDropShadow dx="-4" dy="7" stdDeviation="6" flood-color="#000000" flood-opacity=".72"/>
           </filter>
         </defs>
-        <ellipse cx="98" cy="54" rx="78" ry="44" fill="url(#mirror-ambient)"/>
-        <g transform="translate(7 0)">
-          <ellipse cx="83" cy="91" rx="64" ry="7" fill="url(#mirror-ground-shadow)"/>
+        <g transform="translate(8 0)">
+          <ellipse cx="84" cy="95" rx="64" ry="7" fill="url(#mirror-ground-shadow)"/>
+          <ellipse cx="96" cy="56" rx="44" ry="28" fill="url(#mirror-back-amber)" opacity=".45"/>
+          <ellipse cx="44" cy="30" rx="34" ry="22" fill="url(#mirror-back-cool)" opacity=".5"/>
           <g>
-            <rect x="24" y="14" width="94" height="62" rx="10" fill="url(#mirror-win-bg)"/>
             <g clip-path="url(#mirror-win-clip)">
-              <rect x="24" y="14" width="94" height="12" fill="#ffffff" fill-opacity=".028"/>
-              <path d="M24 26h94" stroke="#ffffff" stroke-opacity=".07" stroke-width="1"/>
-              <path d="M24 14h62L42 76H24Z" fill="url(#mirror-glass-glare)"/>
-              <circle cx="62" cy="50" r="22" fill="url(#mirror-cast-glow)"/>
+              <rect x="22" y="14" width="96" height="64" fill="#18191e" fill-opacity=".55"/>
+              <g filter="url(#mirror-frost-heavy)">
+                <circle cx="38" cy="24" r="24" fill="#e6eeff" fill-opacity=".22"/>
+                <circle cx="96" cy="58" r="26" fill="#ffbe63" fill-opacity=".34"/>
+                <circle cx="62" cy="52" r="18" fill="#ffc975" fill-opacity=".2"/>
+              </g>
+              <rect x="22" y="14" width="96" height="64" fill="url(#mirror-win-tint)"/>
+              <rect x="22" y="14" width="96" height="13" fill="#ffffff" fill-opacity=".08"/>
+              <path d="M22 27h96" stroke="#ffffff" stroke-opacity=".12" stroke-width=".6"/>
+              <path d="M22 14h96v22C94 46 62 34 22 52Z" fill="url(#mirror-curved-glare)"/>
             </g>
-            <rect x="24.5" y="14.5" width="93" height="61" rx="9.5" stroke="url(#mirror-win-rim)" stroke-width="1"/>
-            <path d="M35 14.5h72" stroke="url(#mirror-top-sheen)" stroke-width="1"/>
-            <g fill="#615e59">
-              <circle cx="33" cy="20" r="1.25"/><circle cx="38.5" cy="20" r="1.25"/><circle cx="44" cy="20" r="1.25"/>
+            <rect x="22.35" y="14.35" width="95.3" height="63.3" rx="11.65" stroke="url(#mirror-win-fresnel)" stroke-width=".7"/>
+            <path d="M33 14.35h62" stroke="url(#mirror-top-spec)" stroke-width=".75"/>
+            <g fill="#ffffff" fill-opacity=".42">
+              <circle cx="32" cy="20.5" r="1.15"/><circle cx="37.6" cy="20.5" r="1.15"/><circle cx="43.2" cy="20.5" r="1.15"/>
             </g>
-            <rect x="35" y="34" width="52" height="32" rx="5" fill="#0d0d0f" fill-opacity=".75" stroke="#ffffff" stroke-opacity=".11" stroke-width="1" stroke-dasharray="2.5 3"/>
-            <path d="M54 48v-1.6a2 2 0 0 1 2-2h10.5a2 2 0 0 1 2 2v7.2a2 2 0 0 1-2 2h-4.2" stroke="#c4bcb0" stroke-width="1.3"/>
-            <path d="M54 53a2.6 2.6 0 0 1 2.6 2.6" stroke="#ffc675" stroke-width="1.35"/>
-            <path d="M54 50.1a5.5 5.5 0 0 1 5.5 5.5" stroke="#ffc675" stroke-opacity=".6" stroke-width="1.3"/>
-            <circle cx="54.4" cy="55.2" r=".95" fill="#ffd28d"/>
+            <rect x="33" y="34" width="54" height="34" rx="6" fill="#09090d" fill-opacity=".44" stroke="#ffffff" stroke-opacity=".16" stroke-width=".6"/>
+            <path d="M39 34.3h42" stroke="#ffffff" stroke-opacity=".22" stroke-width=".5"/>
+            <g filter="url(#mirror-icon-glow)">
+              <path d="M53 49v-1.7a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v7.4a2 2 0 0 1-2 2h-4.4" stroke="#f5efe6" stroke-width="1.2"/>
+              <path d="M53 54.1a2.6 2.6 0 0 1 2.6 2.6" stroke="#ffcf7d" stroke-width="1.25"/>
+              <path d="M53 51.1a5.6 5.6 0 0 1 5.6 5.6" stroke="#ffcf7d" stroke-opacity=".7" stroke-width="1.2"/>
+              <circle cx="53.4" cy="56.3" r=".9" fill="#ffe1ab"/>
+            </g>
           </g>
           <g filter="url(#mirror-phone-drop)">
-            <rect x="100" y="20" width="42" height="66" rx="9" fill="url(#mirror-phone-body)"/>
-            <rect x="100.5" y="20.5" width="41" height="65" rx="8.5" stroke="url(#mirror-phone-rim)" stroke-width="1.15"/>
-            <path d="M108 20.5h26" stroke="url(#mirror-top-sheen)" stroke-width="1"/>
-            <path d="M100.6 38v28" stroke="url(#mirror-edge-bounce)" stroke-width="1.1"/>
-            <circle cx="121" cy="24.5" r="1.25" fill="#4f4c48"/>
-            <rect x="104.5" y="28.5" width="33" height="49" rx="4.5" fill="url(#mirror-phone-screen)" stroke="#ffffff" stroke-opacity=".07" stroke-width=".9"/>
-            <g clip-path="url(#mirror-scr-clip)">
-              <path d="M104.5 28.5h26l-18 49h-8Z" fill="url(#mirror-glass-glare)"/>
-              <circle cx="114" cy="42" r="12" fill="url(#mirror-cast-glow)"/>
+            <g clip-path="url(#mirror-phone-clip)">
+              <rect x="100" y="18" width="46" height="72" fill="#16171d" fill-opacity=".5"/>
+              <g filter="url(#mirror-frost-pass)">
+                <rect x="22" y="14" width="96" height="64" rx="12" fill="#ffffff" fill-opacity=".16" stroke="#ffffff" stroke-opacity=".4" stroke-width="2"/>
+                <circle cx="108" cy="52" r="18" fill="#ffc46b" fill-opacity=".42"/>
+                <circle cx="110" cy="24" r="14" fill="#eef4ff" fill-opacity=".24"/>
+              </g>
+              <rect x="100" y="18" width="46" height="72" fill="url(#mirror-phone-tint)"/>
+              <path d="M100 18h46v20c-14 8-28 4-46 18Z" fill="url(#mirror-curved-glare)"/>
             </g>
-            <rect x="109" y="35" width="24" height="13.5" rx="3" fill="#231e18" stroke="#85633a" stroke-opacity=".72" stroke-width=".85"/>
-            <path d="M112 35.4h18" stroke="#ffd89c" stroke-opacity=".28" stroke-width=".7"/>
-            <circle cx="114" cy="41.7" r="1.8" fill="#ffc675"/>
-            <path d="M119 41.7h9.5" stroke="#c89e64" stroke-width="1.25"/>
-            <path d="M110 55h22M110 60.5h15M110 66h18" stroke="#ffffff" stroke-opacity=".14" stroke-width="1.35"/>
-            <path d="M115 81.5h12" stroke="#706b64" stroke-width="1.3"/>
+            <rect x="100.38" y="18.38" width="45.24" height="71.24" rx="10.62" stroke="url(#mirror-phone-fresnel)" stroke-width=".75"/>
+            <path d="M109 18.38h28" stroke="url(#mirror-top-spec)" stroke-width=".8"/>
+            <path d="M110 89.62h26" stroke="url(#mirror-caustic-bottom)" stroke-width=".65"/>
+            <path d="M100.38 32v40" stroke="url(#mirror-left-refract)" stroke-width=".7"/>
+            <circle cx="123" cy="23.2" r="1.15" fill="#ffffff" fill-opacity=".38"/>
+            <rect x="105.5" y="28" width="35" height="51" rx="5.5" fill="#0b0c10" fill-opacity=".46" stroke="#ffffff" stroke-opacity=".14" stroke-width=".6"/>
+            <rect x="110" y="34.5" width="26" height="14.5" rx="4" fill="url(#mirror-pill-glass)" stroke="#ffffff" stroke-opacity=".24" stroke-width=".55"/>
+            <path d="M113 34.75h20" stroke="#ffffff" stroke-opacity=".5" stroke-width=".55"/>
+            <circle cx="115.5" cy="41.8" r="1.8" fill="#ffd285" filter="url(#mirror-icon-glow)"/>
+            <path d="M121 41.8h10" stroke="#f5d5a3" stroke-opacity=".85" stroke-width="1.15"/>
+            <path d="M111 55.8h23M111 61.5h15.5M111 67.2h19" stroke="#ffffff" stroke-opacity=".26" stroke-width="1.15"/>
+            <path d="M116.5 84.2h13" stroke="#ffffff" stroke-opacity=".42" stroke-width="1.1"/>
           </g>
         </g>
       </svg>
