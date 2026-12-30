@@ -20,41 +20,6 @@
   const features = new Map();
   const category = id => pane.querySelector(`[data-sidebar-group="${id}"]`);
   pane.insertAdjacentHTML('beforeend', '<section class="sidebar-group" data-sidebar-group="saved"><nav class="app-debug-menu" id="saved-tools" aria-label="我的收藏"></nav><p>点击功能旁的星标，即可在这里快速打开。</p></section>');
-  pane.insertAdjacentHTML('beforeend', `
-    <svg class="pane-art" aria-hidden="true" viewBox="0 0 200 120" fill="none">
-      <defs>
-        <linearGradient id="phone-line" x2=".85" y2="1">
-          <stop stop-color="#ffe2a4"/><stop offset=".48" stop-color="#e6a354"/>
-          <stop offset="1" stop-color="#996336"/>
-        </linearGradient>
-        <radialGradient id="signal-glow">
-          <stop stop-color="#ffaf41" stop-opacity=".28"/><stop offset="1" stop-color="#ff9527" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-      <ellipse cx="100" cy="59" rx="62" ry="54" fill="url(#signal-glow)" opacity=".45"/>
-      <g stroke="#e5ac61" stroke-width=".8" opacity=".36">
-        <path d="M73 55C9 94 66 94 124 64S160 23 127 35" stroke-dasharray="2 4"/>
-        <path d="M70 63C23 97 126 72 153 42Q163 30 132 36"/>
-      </g>
-      <g transform="rotate(13 100 56)" stroke-linecap="round">
-        <rect x="79" y="18" width="42" height="76" rx="8" fill="#1d1b19" stroke="url(#phone-line)" stroke-width="1.45"/>
-        <path d="M96 23h8M94 89h12M76.5 36v5m0 4v5m47-12v10" stroke="#e9b779"/>
-        <circle cx="100" cy="56" r="20" fill="url(#signal-glow)"/>
-        <g stroke="#ffca7a" stroke-width="1.7">
-          <path d="M88 53Q100 42 112 53" opacity=".6"/>
-          <path d="M92 57Q100 50 108 57" opacity=".85"/>
-          <path d="M96 61Q100 57 104 61"/>
-        </g>
-        <circle cx="100" cy="65" r="1.6" fill="#ffda93"/>
-      </g>
-      <g fill="#ffce80">
-        <circle cx="60" cy="33" r="10" fill="url(#signal-glow)"/>
-        <path d="M60 28l.9 4.1L65 33l-4.1.9L60 38l-.9-4.1L55 33l4.1-.9z"/>
-        <circle cx="139" cy="77" r="7" fill="url(#signal-glow)"/>
-        <circle cx="139" cy="77" r="1.5"/><circle cx="57" cy="80" r="1.3"/>
-        <circle cx="151" cy="37" r="1.4"/><circle cx="75" cy="22" r=".9"/>
-      </g>
-    </svg>`);
   function show(id, expand = true) {
     if (selected !== id || expand) pane.scrollTop = 0;
     selected = id;
