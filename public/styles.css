@@ -2048,11 +2048,10 @@ select:not([multiple]):not([size]) {
 
 #mirror-empty {
   text-align: center;
-  padding: clamp(24px, 8vh, 96px) 12px;
-  background: radial-gradient(ellipse 240px 145px at 50% 35%, #ef95251a, transparent);
+  padding: clamp(28px, 9vh, 96px) 12px;
 }
-#mirror-empty svg { max-width: 100%; }
-#mirror-empty h2 { margin: 14px 0 8px; font-size: 21px; }
+#mirror-empty svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+#mirror-empty h2 { margin: 16px 0 8px; font-size: 20px; }
 #mirror-empty p { margin: 0 0 22px; color: var(--muted); line-height: 1.7; font-size: 14px; }
 #mirror-empty > div { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
 

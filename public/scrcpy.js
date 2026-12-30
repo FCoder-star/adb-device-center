@@ -1,32 +1,87 @@
 $('#app-debug-panel').insertAdjacentHTML('beforeend', `
   <section id="app-tab-scrcpy" class="app-debug-content hidden">
     <div id="mirror-empty" class="hidden">
-      <svg viewBox="0 0 220 120" width="220" aria-hidden="true" fill="none" stroke-linecap="round">
+      <svg viewBox="0 0 180 104" width="180" height="104" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
         <defs>
-          <linearGradient id="mirror-outline" x2=".7" y2="1">
-            <stop stop-color="#ffdd98"/><stop offset=".55" stop-color="#ecae5d"/><stop offset="1" stop-color="#9e6b37"/>
-          </linearGradient>
-          <radialGradient id="mirror-light">
-            <stop stop-color="#ffbd63" stop-opacity=".3"/><stop offset="1" stop-color="#ffae47" stop-opacity="0"/>
+          <radialGradient id="mirror-ambient" cx="56%" cy="54%" r="44%">
+            <stop stop-color="#ffb85c" stop-opacity=".14"/><stop offset=".65" stop-color="#e39234" stop-opacity=".04"/><stop offset="1" stop-color="#e39234" stop-opacity="0"/>
           </radialGradient>
-          <path id="mirror-waves" d="M76 46Q66 59 76 72M67 39Q52 59 67 79M58 32Q38 59 58 86"/>
+          <radialGradient id="mirror-cast-glow" cx="50%" cy="50%" r="50%">
+            <stop stop-color="#ffc36d" stop-opacity=".22"/><stop offset="1" stop-color="#ffc36d" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="mirror-ground-shadow" cx="50%" cy="50%" r="50%">
+            <stop stop-color="#000000" stop-opacity=".62"/><stop offset="1" stop-color="#000000" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="mirror-win-bg" x1="0" y1="0" x2=".85" y2="1">
+            <stop stop-color="#27262a"/><stop offset=".48" stop-color="#1a1a1d"/><stop offset="1" stop-color="#121214"/>
+          </linearGradient>
+          <linearGradient id="mirror-win-rim" x1="0" y1="0" x2="1" y2="1">
+            <stop stop-color="#7c776f"/><stop offset=".45" stop-color="#3e3c39"/><stop offset="1" stop-color="#262524"/>
+          </linearGradient>
+          <linearGradient id="mirror-top-sheen" x1="0" y1="0" x2="1" y2="0">
+            <stop stop-color="#ffffff" stop-opacity="0"/><stop offset=".35" stop-color="#fff4e0" stop-opacity=".34"/><stop offset=".7" stop-color="#ffc97a" stop-opacity=".2"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="mirror-glass-glare" x1="0" y1="0" x2=".7" y2="1">
+            <stop stop-color="#ffffff" stop-opacity=".075"/><stop offset=".55" stop-color="#ffffff" stop-opacity=".015"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="mirror-phone-body" x1="0" y1="0" x2=".8" y2="1">
+            <stop stop-color="#282629"/><stop offset=".5" stop-color="#17171a"/><stop offset="1" stop-color="#101012"/>
+          </linearGradient>
+          <linearGradient id="mirror-phone-rim" x1="0" y1="0" x2=".95" y2="1">
+            <stop stop-color="#cfc3b0"/><stop offset=".32" stop-color="#736c63"/><stop offset=".72" stop-color="#353330"/><stop offset="1" stop-color="#6b563d"/>
+          </linearGradient>
+          <linearGradient id="mirror-phone-screen" x1="0" y1="0" x2=".5" y2="1">
+            <stop stop-color="#1c1916"/><stop offset=".55" stop-color="#131315"/><stop offset="1" stop-color="#0f0f11"/>
+          </linearGradient>
+          <linearGradient id="mirror-edge-bounce" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#ffc675" stop-opacity="0"/><stop offset=".5" stop-color="#ffc675" stop-opacity=".55"/><stop offset="1" stop-color="#ffc675" stop-opacity="0"/>
+          </linearGradient>
+          <clipPath id="mirror-win-clip"><rect x="24" y="14" width="94" height="62" rx="10"/></clipPath>
+          <clipPath id="mirror-scr-clip"><rect x="104.5" y="28.5" width="33" height="49" rx="4.5"/></clipPath>
+          <filter id="mirror-phone-drop" x="80" y="8" width="92" height="94" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+            <feDropShadow dx="-3" dy="6" stdDeviation="5" flood-color="#000000" flood-opacity=".68"/>
+          </filter>
         </defs>
-        <g stroke="#efac58" stroke-width="1.2">
-          <use href="#mirror-waves" opacity=".54"/>
-          <use href="#mirror-waves" transform="translate(220 0) scale(-1 1)" opacity=".54"/>
-        </g>
-        <rect x="87" y="16" width="46" height="86" rx="10" stroke="url(#mirror-outline)" stroke-width="1.5"/>
-        <path d="M105 22h10m-12 74h14" stroke="#edb96d" stroke-width="1.5"/>
-        <circle cx="110" cy="59" r="21" fill="url(#mirror-light)"/>
-        <g stroke="#ffcb7d" stroke-width="1.6">
-          <path d="M99 62v-8q0-2 2-2h18q2 0 2 2v10q0 2-2 2h-5"/>
-          <path d="M99 66l4-5 4 5z" fill="#ffcb7d"/>
-        </g>
-        <g fill="#ffd28a">
-          <circle cx="151" cy="20" r="10" fill="url(#mirror-light)"/>
-          <path d="M151 15l.8 4.2 4.2.8-4.2.8-.8 4.2-.8-4.2-4.2-.8 4.2-.8z"/>
-          <circle cx="69" cy="94" r="1.5"/><circle cx="41" cy="44" r="1"/>
-          <circle cx="179" cy="75" r="1.2"/>
+        <ellipse cx="98" cy="54" rx="78" ry="44" fill="url(#mirror-ambient)"/>
+        <g transform="translate(7 0)">
+          <ellipse cx="83" cy="91" rx="64" ry="7" fill="url(#mirror-ground-shadow)"/>
+          <g>
+            <rect x="24" y="14" width="94" height="62" rx="10" fill="url(#mirror-win-bg)"/>
+            <g clip-path="url(#mirror-win-clip)">
+              <rect x="24" y="14" width="94" height="12" fill="#ffffff" fill-opacity=".028"/>
+              <path d="M24 26h94" stroke="#ffffff" stroke-opacity=".07" stroke-width="1"/>
+              <path d="M24 14h62L42 76H24Z" fill="url(#mirror-glass-glare)"/>
+              <circle cx="62" cy="50" r="22" fill="url(#mirror-cast-glow)"/>
+            </g>
+            <rect x="24.5" y="14.5" width="93" height="61" rx="9.5" stroke="url(#mirror-win-rim)" stroke-width="1"/>
+            <path d="M35 14.5h72" stroke="url(#mirror-top-sheen)" stroke-width="1"/>
+            <g fill="#615e59">
+              <circle cx="33" cy="20" r="1.25"/><circle cx="38.5" cy="20" r="1.25"/><circle cx="44" cy="20" r="1.25"/>
+            </g>
+            <rect x="35" y="34" width="52" height="32" rx="5" fill="#0d0d0f" fill-opacity=".75" stroke="#ffffff" stroke-opacity=".11" stroke-width="1" stroke-dasharray="2.5 3"/>
+            <path d="M54 48v-1.6a2 2 0 0 1 2-2h10.5a2 2 0 0 1 2 2v7.2a2 2 0 0 1-2 2h-4.2" stroke="#c4bcb0" stroke-width="1.3"/>
+            <path d="M54 53a2.6 2.6 0 0 1 2.6 2.6" stroke="#ffc675" stroke-width="1.35"/>
+            <path d="M54 50.1a5.5 5.5 0 0 1 5.5 5.5" stroke="#ffc675" stroke-opacity=".6" stroke-width="1.3"/>
+            <circle cx="54.4" cy="55.2" r=".95" fill="#ffd28d"/>
+          </g>
+          <g filter="url(#mirror-phone-drop)">
+            <rect x="100" y="20" width="42" height="66" rx="9" fill="url(#mirror-phone-body)"/>
+            <rect x="100.5" y="20.5" width="41" height="65" rx="8.5" stroke="url(#mirror-phone-rim)" stroke-width="1.15"/>
+            <path d="M108 20.5h26" stroke="url(#mirror-top-sheen)" stroke-width="1"/>
+            <path d="M100.6 38v28" stroke="url(#mirror-edge-bounce)" stroke-width="1.1"/>
+            <circle cx="121" cy="24.5" r="1.25" fill="#4f4c48"/>
+            <rect x="104.5" y="28.5" width="33" height="49" rx="4.5" fill="url(#mirror-phone-screen)" stroke="#ffffff" stroke-opacity=".07" stroke-width=".9"/>
+            <g clip-path="url(#mirror-scr-clip)">
+              <path d="M104.5 28.5h26l-18 49h-8Z" fill="url(#mirror-glass-glare)"/>
+              <circle cx="114" cy="42" r="12" fill="url(#mirror-cast-glow)"/>
+            </g>
+            <rect x="109" y="35" width="24" height="13.5" rx="3" fill="#231e18" stroke="#85633a" stroke-opacity=".72" stroke-width=".85"/>
+            <path d="M112 35.4h18" stroke="#ffd89c" stroke-opacity=".28" stroke-width=".7"/>
+            <circle cx="114" cy="41.7" r="1.8" fill="#ffc675"/>
+            <path d="M119 41.7h9.5" stroke="#c89e64" stroke-width="1.25"/>
+            <path d="M110 55h22M110 60.5h15M110 66h18" stroke="#ffffff" stroke-opacity=".14" stroke-width="1.35"/>
+            <path d="M115 81.5h12" stroke="#706b64" stroke-width="1.3"/>
+          </g>
         </g>
       </svg>
       <h2 role="status"></h2>
