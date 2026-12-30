@@ -10,6 +10,8 @@
 
 ## 快速开始
 
+下载了源码，想生成 Mac 安装包？直接查看[本地打包命令](#本地打包)。
+
 ### 使用 macOS 桌面应用
 
 在 macOS 13 或更高版本上，打开与芯片架构匹配的 DMG，将 **Device Center.app** 拖入「应用程序」后启动。Universal 包同时支持 Apple Silicon 和 Intel。桌面包自带本地服务，运行时无需安装 Dart。是否附带 adb 和 scrcpy 取决于打包选项。
@@ -43,6 +45,43 @@ dart run bin/server.dart
 | iOS 模拟器与真机识别 | macOS、完整 Xcode、对应的 Simulator 运行时或已配对真机 |
 
 可通过 `DEVICE_CENTER_ADB`、`DEVICE_CENTER_SCRCPY` 和 `BUNDLETOOL_JAR` 指定工具位置。缺少某个平台的工具时，其他平台仍可使用。
+
+## 本地打包
+
+### 在当前 Mac 上打包（M 系列 / Intel）
+
+先安装 [Dart SDK](https://dart.dev/get-dart) 和 Xcode 命令行工具。打开终端，进入解压或克隆后的项目根目录（包含 `macos/` 的目录），执行以下命令。成功后会自动在 Finder 打开输出目录。
+
+```bash
+bash macos/scripts/build_macos_app.sh --arch host --bundle-tools && open dist/macos
+```
+
+`--arch host` 使用当前架构，`--bundle-tools` 会联网下载并内置 adb 和 scrcpy。打包结果在 `dist/macos/` 下。
+
+| 产物 | 文件名 |
+| --- | --- |
+| 可直接运行的应用 | `Device Center.app` |
+| M 系列安装包（原生终端） | `Device-Center-macOS-arm64.dmg` |
+| Intel 安装包 | `Device-Center-macOS-x86_64.dmg` |
+
+### 只生成应用，跳过 DMG
+
+本地调试时可跳过制作安装镜像，构建成功后直接启动应用。
+
+```bash
+bash macos/scripts/build_macos_app.sh --arch host --bundle-tools --skip-dmg && open "dist/macos/Device Center.app"
+```
+
+### 打包 Universal 版本
+
+如需同时支持两种芯片，可运行 [macOS 构建工作流](.github/workflows/build-macos-app.yml)，或分别在对应架构上编译服务端后合并
+
+```bash
+./macos/scripts/build_macos_app.sh --arch universal \
+  --server-arm64 /path/to/server-arm64 \
+  --server-x64 /path/to/server-x64 \
+  --bundle-tools
+```
 
 ## 签名文件查看
 
@@ -148,25 +187,6 @@ Android 11 及以上可以无线连接。让电脑和手机处于同一局域网
 ### iOS 支持范围
 
 iOS Simulator 支持启动与关闭、应用管理、统一日志、Deep Link、截图、录屏、剪贴板和沙盒文件传输。可安装为模拟器构建的本地 `.app` 或包含单个 `.app` 的 ZIP。普通 iPhone 的 IPA 无法直接安装到模拟器。文件操作限于应用的 `Documents`、`Library/Caches` 和 `tmp`。iOS 真机目前仅提供识别与基础信息。
-
-## 本地打包
-
-在装有 Dart 和 Xcode 命令行工具的 Mac 上，从仓库根目录执行
-
-```bash
-./macos/scripts/build_macos_app.sh --arch host --bundle-tools
-```
-
-M 系列 Mac 会构建 arm64 版本，Intel Mac 会构建 x86_64 版本。产物位于 `dist/macos/`，包括应用和 DMG。`--bundle-tools` 会准备 adb 和 scrcpy，需要网络连接。
-
-如需同时支持两种芯片，可运行 [macOS 构建工作流](.github/workflows/build-macos-app.yml)，或分别在对应架构上编译服务端后合并
-
-```bash
-./macos/scripts/build_macos_app.sh --arch universal \
-  --server-arm64 /path/to/server-arm64 \
-  --server-x64 /path/to/server-x64 \
-  --bundle-tools
-```
 
 ## 常见问题
 
