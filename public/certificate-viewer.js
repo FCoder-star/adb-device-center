@@ -9,7 +9,7 @@
     </form>
     <div role="status"></div>
     <div class="bench-body" data-certs></div>`);
-  benchButton(page.querySelector('.tool-head'),'APK · Facebook Key Hash', () => {
+  benchButton(page.querySelector('form'),'APK · Facebook Key Hash', () => {
     $('[data-side-app-tab="play-review"]').click();
     $('#review-file').click();
   });
@@ -25,7 +25,7 @@
     form.inert = false;
     file = selected;
     output.replaceChildren();
-    name.textContent = file?.name || '尚未选择';
+    name.title = name.textContent = file?.name || '尚未选择';
     status.textContent = password.value = '';
     if (file && (!file.size || file.size > 8*1024*1024)) {
       status.textContent = '请选择非空且不超过 8 MiB 的文件';
@@ -65,17 +65,20 @@
       const entries = await api('/api/local/certificates',{method:'POST',headers:{'X-Device-Center-Local':'1'},body,signal:controller.signal});
       if (controller.signal.aborted) return;
       const hashes = entries.pop();
-      status.textContent = '共 '+entries.length+' 张证书 · 以下为证书指纹，点击复制';
+      status.textContent = '';
       const select = document.createElement('select');
       select.setAttribute('aria-label','证书别名');
-      entries.forEach(([alias,type],i) => select.add(new Option((i+1)+' · '+(alias || '独立证书')+' · '+type,i)));
+      entries.forEach(([alias,type],i) => select.add(new Option((i+1)+' / '+entries.length+' · '+(alias || '独立证书')+' · '+type,i)));
       const compact = document.createElement('label');
       compact.innerHTML = '<input type="checkbox"> 去掉冒号并转小写';
       const details = document.createElement('div');
       details.className = 'bench-body';
       const raw = document.createElement('details');
       raw.innerHTML = '<summary>文件哈希 · 用于核对整个文件</summary><div class="bench-body"></div>';
-      output.append(select,compact,details,raw);
+      const controls = document.createElement('div');
+      controls.className = 'cert-controls';
+      controls.append(select, compact);
+      output.append(controls, details, raw);
       select.onchange = compact.onchange = () => {
         const [alias,type,sha1,md5,sha256,sha512,subject,issuer,serial,start,end,algorithm,key,valid] = entries[select.selectedIndex];
         const format = s => compact.firstChild.checked ? s.replaceAll(':','').toLowerCase() : s;

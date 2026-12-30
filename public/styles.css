@@ -1972,7 +1972,6 @@ body {
 #cert-viewer code { font-size:13px; line-height:1.6; }
 #cert-viewer select { max-width:100%; }
 #cert-viewer summary { color:var(--accent); cursor:pointer; }
-#cert-viewer input[type=password] { min-width:0; width:220px; }
 
 /* Keep the selected name compact while offering full serials in the native menu. */
 .device-picker {
@@ -2087,3 +2086,20 @@ select:not([multiple]):not([size]) {
   .utility-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 }
+
+/* Keep certificate controls compact once fingerprints are available. */
+#app-debug-panel:has(#app-tab-cert-viewer:not(.hidden)) .panel-head { padding-bottom: 10px; }
+#cert-viewer .bench-body { margin-top: 0; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+#cert-viewer .description { margin: 0; font-size: 12px; }
+#cert-viewer :is([role=status], [data-certs]):empty,
+#cert-viewer:has(.cert-controls) .description { display: none; }
+#cert-viewer form { gap: 8px; padding: 8px 10px; }
+#cert-viewer form code { min-width: 80px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#cert-viewer form input[type=password] { min-width: 0; flex: 1 1 180px; }
+#cert-viewer [role=status] { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+#cert-viewer .cert-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+#cert-viewer .cert-controls select { flex: 1 1 200px; min-width: 0; }
+#cert-viewer .cert-controls label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+#cert-viewer [data-certs] .bench-body { gap: 4px; }
+#cert-viewer [data-certs] .bench-row { padding: 5px 12px; border-radius: 8px; }
+#cert-viewer [data-certs] .button { min-height: 28px; padding: 3px 10px; }
