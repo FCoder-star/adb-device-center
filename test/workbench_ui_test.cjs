@@ -304,3 +304,37 @@ test('屏幕投屏 keeps an empty state for iOS and disconnected devices', async
   await p.click('#mirror-emulators');
   assert.ok(await p.isVisible('#emulator-panel'));
 });
+for (const platform of ['android', 'ios']) {
+  test('推送目录快捷选择与设备浏览 ' + platform, async t => {
+    const ios = platform === 'ios';
+    const root = ios ? 'Library/Caches' : '/sdcard';
+    const path = root + '/测试';
+    const listing = '/api/devices/demo/files/list';
+    const data = {'/api/devices':[{...phone, platform}], '/api/devices/demo/apps':[{packageName:'com.demo'}],
+      [listing]:{path:root, entries:[{isDirectory:true, name:'测试', path}, {name:'demo.txt', path:root+'/demo.txt'}]}};
+    const p = await setup(t, data);
+    await p.evaluate(() => openFilePush());
+    if (ios) {
+      await p.click('#browse-push');
+      assert.match(await p.innerText('#transfer-output'), /选择目标应用/);
+      await p.selectOption('#app-target-package','com.demo');
+    }
+    await p.locator('#push-presets button').nth(1).click();
+    assert.equal(await p.inputValue('#push-directory'), ios ? root : '/sdcard/Documents');
+    const pending = p.waitForRequest(r => r.url().includes(listing));
+    await p.click('#browse-push');
+    assert.equal(new URL((await pending).url()).searchParams.get('path'),root);
+    await p.waitForSelector('#remote-file-list [data-directory]', {timeout:4000});
+    assert.equal(await p.locator('#remote-file-list [data-file]').count(),0);
+    data[listing] = {path, parent:root, entries:[]};
+    await p.click('#remote-file-list [data-directory]');
+    await p.click('#use-directory');
+    assert.equal(await p.inputValue('#push-directory'),path);
+    assert.equal(await p.isVisible('#remote-file-browser'),false);
+    data[listing] = {path:root, entries:[{name:'demo.txt', path:root+'/demo.txt'}]};
+    await p.click('#open-file-browser');
+    await p.click('#remote-file-list [data-file]');
+    assert.equal(await p.inputValue('#pull-path'),root+'/demo.txt');
+    assert.equal(await p.inputValue('#push-directory'),path);
+  });
+}

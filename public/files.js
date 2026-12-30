@@ -1,11 +1,36 @@
 // Feature functions; shared state and requests are defined in core.js.
+const sandboxRoots = ['Documents', 'Library/Caches', 'tmp'];
+function renderPushPresets(ios) {
+  const field = $('#push-directory');
+  const paths = ios ? sandboxRoots : ['/sdcard/Download', '/sdcard/Documents', '/sdcard/Pictures', '/sdcard/DCIM', '/sdcard/Movies', '/sdcard/Music'];
+  const presets = $('#push-presets');
+  presets.replaceChildren();
+  field.oninput = () => {
+    $('#remote-file-browser').classList.add('hidden');
+    for (const button of presets.children) {
+      button.setAttribute('aria-pressed', String(button.title === field.value.trim().replace(/\/+$/, '')));
+    }
+  };
+  for (const path of paths) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.title = path;
+    button.textContent = ios ? path : path.slice('/sdcard/'.length);
+    button.onclick = () => { field.value = path; field.oninput(); };
+    presets.append(button);
+  }
+  field.oninput();
+  $('#browse-push').onclick = () => openRemoteFileBrowser(true);
+}
+
 function showTransfer(serial, focus) {
   state.transferSerial = serial;
   const ios = isIosDevice();
   $('#transfer-device').textContent = ios ? `目标：${selectedDevice()?.model || serial} · ${state.logPackage || '请先选择应用'}` : `目标：${serial} · 共享存储目录`;
   $('#push-directory').value = ios ? 'Documents' : '/sdcard/Download';
+  renderPushPresets(ios);
   $('#push-directory-label').textContent = ios ? '应用沙盒目录' : '设备目录';
-  $('#push-hint').textContent = ios ? '文件写入所选应用的沙盒；请先选择目标应用。' : '支持多选，或将文件拖到页面上直接推送至公共 Download 目录。同名文件会覆盖，单文件最大 1 GiB。';
+  $('#push-hint').textContent = ios ? (state.logPackage ? '推送到所选应用的沙盒。直接拖放默认写入 Documents。' : '请先在顶部选择目标应用。') : '支持多选，或将文件拖到页面上直接推送至公共 Download 目录。同名文件会覆盖，单文件最大 1 GiB。';
   $('#pull-path').closest('label').firstChild.textContent = ios ? '应用沙盒文件路径' : '设备文件路径';
   $('#open-file-browser').textContent = '浏览设备文件';
   $('#pull-path').value = ios ? 'Documents/' : '/sdcard/Download/';
@@ -19,32 +44,51 @@ function showTransfer(serial, focus) {
   if (focus === 'install') $('#install-file').click();
 }
 
-async function openRemoteFileBrowser() {
+async function openRemoteFileBrowser(directoryOnly = false) {
   if (!state.transferSerial) return;
   if (isIosDevice() && !state.logPackage) { $('#transfer-output').textContent = '请先在页面顶部选择目标应用。'; return; }
-  $('#remote-file-browser').classList.remove('hidden');
-  await loadRemoteDirectory(isIosDevice() ? 'Documents' : '/sdcard');
+  const browser = $('#remote-file-browser');
+  browser.querySelector('strong').textContent = directoryOnly ? '推送目录' : '设备文件';
+  $('#use-directory').classList.toggle('hidden', !directoryOnly);
+  browser.classList.remove('hidden');
+  const value = $('#push-directory').value.trim();
+  const root = sandboxRoots.find(path => value === path || value.startsWith(path + '/'));
+  await loadRemoteDirectory(isIosDevice() ? ((directoryOnly && root) || 'Documents') : '/sdcard', directoryOnly);
+  if (!browser.classList.contains('hidden')) browser.scrollIntoView({block:'nearest'});
+
 }
 
-async function loadRemoteDirectory(path) {
+async function loadRemoteDirectory(path, directoryOnly) {
   const request = beginTargetRequest('remote-directory', { serial: state.transferSerial });
+  const use = $('#use-directory');
+  use.disabled = true;
   const list = $('#remote-file-list');
   if (!request.serial) return;
   $('#remote-browser-path').textContent = path;
-  list.innerHTML = '<div class="empty">正在读取模拟器文件…</div>';
+  list.innerHTML = '<div class="empty">正在读取设备目录…</div>';
   try {
     const parameters = new URLSearchParams({ path, ...(isIosDevice() ? { package: request.packageName } : {}) });
     const result = await api(`/api/devices/${encodeURIComponent(request.serial)}/files/list?${parameters}`, { signal: request.signal });
     if (!request.current() || state.transferSerial !== request.serial) return;
     const parentMarkup = result.parent ? `<button class="remote-entry" type="button" data-directory="${escapeHtml(result.parent)}"><span>..</span><small>返回上级目录</small></button>` : '';
-    const entryMarkup = result.entries.map((entry) => `<button class="remote-entry" type="button" ${entry.isDirectory ? `data-directory="${escapeHtml(entry.path)}"` : `data-file="${escapeHtml(entry.path)}"`}><span>${entry.isDirectory ? '目录' : '文件'} · ${escapeHtml(entry.name)}</span><small>${entry.isDirectory ? '进入' : '选择'}</small></button>`).join('');
-    list.innerHTML = parentMarkup + entryMarkup || '<div class="empty">当前目录为空</div>';
-    list.querySelectorAll('[data-directory]').forEach((button) => button.onclick = () => { if (request.current()) loadRemoteDirectory(button.dataset.directory); });
+    if (directoryOnly) {
+      use.disabled = false;
+      use.onclick = () => {
+        if (!request.current() || request.serial !== state.transferSerial || request.serial !== state.selectedSerial ||
+            (isIosDevice() && request.packageName !== state.logPackage)) return;
+        $('#push-directory').value = result.path;
+        $('#push-directory').oninput();
+        $('#push-directory').focus();
+      };
+    }
+    const entryMarkup = result.entries.filter(entry => !directoryOnly || entry.isDirectory).map((entry) => `<button class="remote-entry" type="button" ${entry.isDirectory ? `data-directory="${escapeHtml(entry.path)}"` : `data-file="${escapeHtml(entry.path)}"`}><span>${entry.isDirectory ? '目录' : '文件'} · ${escapeHtml(entry.name)}</span><small>${entry.isDirectory ? '进入' : '选择'}</small></button>`).join('');
+    list.innerHTML = parentMarkup + (entryMarkup || (directoryOnly ? '<div class="empty">没有子目录，可选择当前目录</div>' : '<div class="empty">当前目录为空</div>'));
+    list.querySelectorAll('[data-directory]').forEach((button) => button.onclick = () => { if (request.current()) loadRemoteDirectory(button.dataset.directory, directoryOnly); });
     list.querySelectorAll('[data-file]').forEach((button) => button.onclick = () => {
       if (!request.current()) return;
       $('#pull-path').value = button.dataset.file;
       $('#remote-file-browser').classList.add('hidden');
-      $('#transfer-output').textContent = `已选择模拟器文件：${button.dataset.file}`;
+      $('#transfer-output').textContent = `已选择设备文件：${button.dataset.file}`;
     });
   } catch (error) { if (request.current()) list.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`; }
 }
@@ -60,7 +104,7 @@ function notifyFilePush(message) {
 
 function canPushFiles() {
   const device = selectedDevice();
-  if (!device || device.state !== 'device') { notifyFilePush('请先在左侧选择已连接的手机或运行中的模拟器。'); return false; }
+  if (!device || device.state !== 'device') { notifyFilePush('请先在顶部选择已连接的手机或运行中的模拟器。'); return false; }
   if (!hasCapability(isIosDevice() ? 'sandboxFiles' : 'sharedFiles')) { notifyFilePush('当前设备不支持文件推送。'); return false; }
   return true;
 }

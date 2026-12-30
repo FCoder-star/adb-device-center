@@ -470,7 +470,7 @@ $('#copy-command').onclick = async () => { try { await copyTextToClipboard($('#c
 $('#show-device-home').onclick = renderDeviceCommandHome; $('#show-emulators').onclick = showEmulators; $('#refresh-emulators').onclick = showEmulators;
 $('#clear-screenshots').onclick = () => { state.screenshots.forEach((shot) => URL.revokeObjectURL(shot.url)); state.screenshots = []; renderScreenshotGallery(); };
 $('#push-form').onsubmit = uploadFile; $('#pull-form').onsubmit = downloadFile; $('#install-form').onsubmit = installApk;
-$('#open-file-browser').onclick = openRemoteFileBrowser; $('#close-file-browser').onclick = () => $('#remote-file-browser').classList.add('hidden');
+$('#open-file-browser').onclick = () => openRemoteFileBrowser(); $('#close-file-browser').onclick = () => $('#remote-file-browser').classList.add('hidden');
 $('#close-lightbox').onclick = closeScreenshot;
 $('#toggle-lightbox-scale').onclick = () => { const fit = screenshotFitSize(); if (!fit) return; const originalScale = 1 / fit.scale; setScreenshotZoom(Math.abs(screenshotZoom - originalScale) < .01 ? 1 : originalScale); };
 $('#lightbox-canvas').addEventListener('wheel', (event) => { if ($('#screenshot-lightbox').classList.contains('hidden')) return; event.preventDefault(); const rect = $('#lightbox-canvas').getBoundingClientRect(); const factor = Math.exp(-event.deltaY * .0015); setScreenshotZoom(screenshotZoom * factor, event.clientX - rect.left, event.clientY - rect.top); }, { passive: false });
@@ -926,7 +926,7 @@ logSnapshotButton.onclick = async () => {
 $('#flutter-noise-reduction').onchange = () => { if (state.logcatSource && $('#log-scope').value === 'flutter') { stopLogcat('已更新 Flutter 降噪规则'); toggleLogcat(); } };
 $('#logcat-list').onscroll = () => { const list = $('#logcat-list'); const follow = isLogAtBottom(list); if (follow !== state.logFollow) { state.logFollow = follow; list.classList.toggle('paused-follow', !follow); $('#log-substatus').textContent = follow ? '保留最近 20,000 行；自动跟随已恢复。' : '已暂停自动跟随；滚动到底部即可恢复。'; } };
 $('#deeplink-form').onsubmit = runDeepLink; $('#clear-deeplink-history').onclick = () => { localStorage.removeItem('adb-device-center.deeplink-history'); renderDeepLinkHistory(); };
-$('#push-form').innerHTML = '<h2>推送文件</h2><label class="push-drop-zone">选择文件或拖到页面上<input id="push-file" type="file" multiple required /></label><p id="push-hint" class="push-hint">默认保存到公共 Download 目录。</p><label><span id="push-directory-label">设备目录</span><input id="push-directory" value="/sdcard/Download" required /></label><button class="button primary" type="submit">推送到设备</button>';
+$('#push-form').innerHTML = '<h2>推送文件</h2><label class="push-drop-zone">选择文件或拖到页面上<input id="push-file" type="file" multiple required /></label><p id="push-hint" class="push-hint">默认保存到公共 Download 目录。</p><label><span id="push-directory-label">设备目录</span><input id="push-directory" value="/sdcard/Download" required /></label><div id="push-presets" aria-label="常用目录" role="group"></div><button id="browse-push" class="button" type="button">从设备选择目录</button><button class="button primary" type="submit">推送到设备</button>';
 $('#transfer-output').setAttribute('aria-live', 'polite');
 $('#transfer-output').textContent = '选择文件后点击推送，或将文件拖到页面上直接推送。';
 let fileDragDepth = 0;
