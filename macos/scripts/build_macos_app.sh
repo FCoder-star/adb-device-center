@@ -110,7 +110,18 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources/tools"
 
 echo "==> Copying Info.plist and web assets"
 cp "$ROOT/macos/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
-cp "$ROOT/macos/Resources/DeviceCenter.icns" "$APP_BUNDLE/Contents/Resources/DeviceCenter.icns"
+# Let macOS encode the small Finder representations before signing the bundle.
+ICON_PATH="$APP_BUNDLE/Contents/Resources/DeviceCenter.icns"
+iconutil -c icns "$ROOT/macos/Resources/DeviceCenter.iconset" -o "$ICON_PATH"
+iconutil -c iconset "$ICON_PATH" -o "$WORK_DIR/verified.iconset"
+for size in 16 32; do
+  for suffix in "" "@2x"; do
+    test -s "$WORK_DIR/verified.iconset/icon_${size}x${size}${suffix}.png" || {
+      echo "Missing Finder icon: ${size}x${size}${suffix}" >&2
+      exit 1
+    }
+  done
+done
 /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion $MIN_MACOS" "$APP_BUNDLE/Contents/Info.plist" >/dev/null
 cp -R "$ROOT/public" "$APP_BUNDLE/Contents/Resources/public"
 
@@ -355,6 +366,10 @@ if [[ "$SKIP_DMG" -eq 0 ]]; then
     -ov \
     -format UDZO \
     "$DMG_PATH" >/dev/null
+  # Finder stores the DMG file icon in local metadata, outside the disk image.
+  if ! swift "$ROOT/macos/scripts/set_dmg_icon.swift" "$ICON_PATH" "$DMG_PATH"; then
+    echo "Warning: Finder could not set the local DMG file icon." >&2
+  fi
   echo "DONE: $DMG_PATH"
 else
   echo "DONE: $APP_BUNDLE"

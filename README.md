@@ -64,6 +64,8 @@ bash macos/scripts/build_macos_app.sh --arch host --bundle-tools && open dist/ma
 | M 系列安装包（原生终端） | `Device-Center-macOS-arm64.dmg` |
 | Intel 安装包 | `Device-Center-macOS-x86_64.dmg` |
 
+构建时会用 macOS 的 `iconutil` 生成应用图标并检查 Finder 小尺寸资源。DMG 文件的自定义图标保存在本机文件系统元数据中，经浏览器下载或跨文件系统复制后可能显示为通用磁盘图标，不影响包内应用。
+
 ### 只生成应用，跳过 DMG
 
 本地调试时可跳过制作安装镜像，构建成功后直接启动应用。
