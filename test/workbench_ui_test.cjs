@@ -77,6 +77,15 @@ test('全局搜索', async t => {
 test('开发者工具箱', async t => {
   const p = await setup(t, {});
   await p.click('[data-local-tool=utilities]');
+  assert.ok(await p.isVisible('.workspace #utilities'));
+  assert.equal(await p.locator('dialog[open]').count(), 0);
+  assert.equal(await p.textContent('#breadcrumb-section'), '开发者工具箱');
+  await p.click('#show-device-home');
+  assert.equal(await p.isVisible('#utilities'), false);
+  await p.keyboard.press('Control+k');
+  await p.fill('#feature-search input', '开发者工具箱');
+  await p.keyboard.press('Enter');
+  assert.ok(await p.isVisible('.workspace #utilities'));
   const input = p.locator('#utilities textarea').first();
   const output = p.locator('#utilities textarea').last();
   assert.equal(await p.locator('#utilities select').count(), 0);

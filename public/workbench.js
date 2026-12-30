@@ -244,7 +244,10 @@ function openFeatureSearch() {
   };
   input.onkeydown = event => {
     if (event.isComposing || !list.childElementCount) return;
-    if (event.key === 'Enter') list.children[index].click();
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      list.children[index].click();
+    }
     if (['ArrowUp','ArrowDown'].includes(event.key)) {
       event.preventDefault();
       index = (index + (event.key === 'ArrowDown' ? 1 : -1) + list.childElementCount) % list.childElementCount;
@@ -278,7 +281,16 @@ function localTool(id, title, content) {
   launch.className = 'emulator-link';
   return dialog;
 }
-const utilities = localTool('utilities','开发者工具箱',`
+$('#show-utilities').onclick = () => {
+  for (const id of ['welcome', 'device-command-home', 'command-panel', 'emulator-panel']) $('#' + id).classList.add('hidden');
+  $('#app-debug-panel').classList.remove('hidden');
+  $('#app-debug-device').textContent = '本地处理 · 无需设备';
+  selectAppTab('utilities');
+  $('.workspace').scrollTop = 0;
+};
+$('#app-debug-panel').insertAdjacentHTML('beforeend', `
+<section id="app-tab-utilities" class="app-debug-content hidden">
+  <div id="utilities" class="bench-body">
   <div class="utility-modes" role="radiogroup" aria-label="转换方式">
     ${[
       ['pretty', 'JSON 格式化'], ['min', 'JSON 压缩'],
@@ -291,7 +303,10 @@ const utilities = localTool('utilities','开发者工具箱',`
   </div>
   <textarea class="tool-textarea" aria-label="输入" placeholder="输入内容，仅在本地处理" spellcheck="false"></textarea>
   <div class="app-toolbar"><button class="button primary">转换</button><button class="button">复制结果</button><button class="button">清空</button></div>
-  <textarea readonly class="tool-textarea" aria-label="结果" placeholder="转换结果"></textarea><div role="status"></div>`);
+  <textarea readonly class="tool-textarea" aria-label="结果" placeholder="转换结果"></textarea><div role="status"></div>
+  </div>
+</section>`);
+const utilities = $('#utilities');
 {
   const [source, result] = utilities.querySelectorAll('textarea');
   const [convert, copy, clear] = utilities.querySelectorAll('.app-toolbar button');

@@ -1,7 +1,8 @@
 // Keep the active workspace entry and its breadcrumb in sync.
 function markWorkspaceNav(target) {
-  ['#show-device-home', '#show-app-debug', '#show-app-data', '#show-device-controls', '#show-system-files', '#show-adb-input', '#show-emulators', '#show-connections'].forEach((selector) => $(selector).classList.toggle('active', selector === target));
+  ['#show-device-home', '#show-app-debug', '#show-app-data', '#show-device-controls', '#show-system-files', '#show-adb-input', '#show-utilities', '#show-emulators', '#show-connections'].forEach((selector) => $(selector).classList.toggle('active', selector === target));
   $('#show-adb-input').setAttribute('aria-current', target === '#show-adb-input' ? 'page' : 'false');
+  $('#show-utilities').setAttribute('aria-current', target === '#show-utilities' ? 'page' : 'false');
   setTopbarBreadcrumb($(target).title || $(target).textContent.trim());
 }
 
@@ -518,6 +519,13 @@ function collapseSidebarGroups() {
   document.querySelectorAll('.sidebar-group > button').forEach((button) => button.setAttribute('aria-expanded', 'false'));
 }
 function openSidebarForTab(tab) {
+  if (tab === 'utilities') {
+    collapseSidebarGroups();
+    markWorkspaceNav('#show-utilities');
+    $('#app-debug-panel h1').textContent = '开发者工具箱';
+    $('#app-debug-panel .eyebrow').textContent = 'DEVELOPER TOOLS';
+    return;
+  }
   if (tab === 'text-input') {
     collapseSidebarGroups();
     markWorkspaceNav('#show-adb-input');
