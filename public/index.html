@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Device Center</title>
     <link rel="icon" type="image/png" href="/device-center.png" />
-    <link rel="stylesheet" href="/styles.css?v=device-picker-1" />
+    <link rel="stylesheet" href="/styles.css?v=search-icon-1" />
   </head>
   <body>
     <main class="app-shell">
@@ -32,6 +32,9 @@
           <div class="app-target-bar"><label for="app-target-package">目标应用</label><select id="app-target-package" disabled><option value="">请先连接设备</option></select><button id="global-refresh-apps" class="icon-button" type="button" title="刷新应用列表" aria-label="刷新目标应用列表" disabled>↻</button></div>
         </div>
         <div class="connection" id="connection-status"><span></span>正在检测本地服务</div>
+        <button class="icon-button" id="open-feature-search" type="button" aria-label="搜索功能" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" title="搜索功能（⌘ K / Ctrl K）">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+        </button>
         <button class="icon-button" id="refresh-devices" title="刷新设备" aria-label="刷新设备">↻</button>
       </header>
       <aside class="sidebar">
@@ -169,7 +172,7 @@
     <script src="/wireless.js?v=20260923-topbar-1"></script>
     <script src="/app-permissions.js?v=20260923-shortcuts-2"></script>
     <script src="/test-workflow.js?v=20260923-sidebar-1"></script>
-    <script src="/workbench.js?v=device-picker-1"></script>
+    <script src="/workbench.js?v=search-icon-1"></script>
     <script src="/play-review.js"></script>
     <script src="/certificate-viewer.js"></script>
   </body>

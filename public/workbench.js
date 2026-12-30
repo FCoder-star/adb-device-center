@@ -212,8 +212,7 @@ benchTool('network', 'Wi-Fi 与网络诊断', '检测通过无线接口分别 pi
   refresh(false);
 });
 
-const searchLauncher = benchButton($('.sidebar'), '⌕　搜索功能　⌘ K', openFeatureSearch);
-$('#show-device-home').before(searchLauncher);
+$('#open-feature-search').onclick = openFeatureSearch;
 document.body.insertAdjacentHTML('beforeend', `
   <dialog id="feature-search" class="tool-dialog" aria-label="搜索功能">
     <div class="bench-row"><input type="search" placeholder="搜索功能、工具或硬件项目" aria-label="搜索功能"><button class="button">关闭</button></div>

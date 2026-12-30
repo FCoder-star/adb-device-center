@@ -66,6 +66,9 @@ test('Wi-Fi 与网络诊断', async t => {
 });
 test('全局搜索', async t => {
   const p = await setup(t, {'/api/devices':[phone],'/api/workbench':[]});
+  await p.click('.topbar #open-feature-search');
+  assert.ok(await p.locator('#feature-search input').isVisible());
+  await p.keyboard.press('Escape');
   await p.keyboard.press('Control+k');
   await p.fill('#feature-search input','端口');
   await p.keyboard.press('Enter');
