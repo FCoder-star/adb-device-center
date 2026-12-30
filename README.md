@@ -87,7 +87,7 @@ bash macos/scripts/build_macos_app.sh --arch host --bundle-tools --skip-dmg && o
 
 ## 签名文件查看
 
-打开左侧「签名文件查看」，也可以在「Google Play 提审检查」顶部点击「查看签名文件」。
+打开左侧「签名文件查看」，也可以在「Google Play 提审检查」顶部点击「查看签名文件」。 两个入口都会在右侧工作区打开查看器。切换到其他功能时，查看器会取消读取并清除已选文件、密码和证书结果。
 
 | 查看签名证书 | 从已签名 APK 获取 Facebook Key Hash |
 | --- | --- |

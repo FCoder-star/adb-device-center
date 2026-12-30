@@ -199,7 +199,8 @@ test('certificate viewer separates hashes, switches aliases and clears secrets',
   const cert = alias => [alias,'JKS 1/1','AB:CD','EF:01','AA:BB','11:22','CN=Test','CN=Demo','123','start','end','SHA256withRSA','RSA','InDate'];
   const p = await setup(t,{'/api/local/certificates':[cert('alpha'),cert('beta'),['22:33','11:00','AA:00']]});
   await p.click('[data-local-tool=cert-viewer]');
-  const dialog = p.locator('#cert-viewer');
+  const dialog = p.locator('.workspace #cert-viewer');
+  assert.equal(await p.locator('dialog[open]').count(), 0);
   await dialog.locator('[type=file]').setInputFiles({name:'fixture.jks',mimeType:'application/octet-stream',buffer:Buffer.from('sample')});
   await dialog.locator('[type=password]').fill('test-password');
   await dialog.locator('[type=submit]').click();
@@ -210,7 +211,10 @@ test('certificate viewer separates hashes, switches aliases and clears secrets',
   assert.ok(await dialog.getByText('beta',{exact:true}).isVisible());
   await dialog.locator('summary').click();
   assert.ok(await dialog.getByText('2233',{exact:true}).isVisible());
-  await p.keyboard.press('Escape');
+  await dialog.locator('[type=password]').fill('discard-me');
+  await p.click('#show-device-home');
+  await p.click('[data-local-tool=cert-viewer]');
+  assert.equal(await dialog.locator('[type=password]').inputValue(), '');
   await dialog.locator('select').waitFor({state:'detached'});
 });
 test('Facebook Key Hash shows verified APK signers and clears on replacement', async t => {
@@ -259,4 +263,19 @@ test('review controls align and the themed picker supports mouse and keyboard', 
   await p.locator('.select-menu button', {hasText:'模拟器管理'}).click();
   assert.equal(await p.inputValue('#global-device'), 'demo');
   assert.ok(await p.isVisible('#emulator-panel'));
+});
+test('signing files open in the workspace from a drop or Play review', async t => {
+  const p = await setup(t, {});
+  await p.evaluate(() => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(['fixture'], 'demo.jks'));
+    document.dispatchEvent(new DragEvent('drop', {dataTransfer, bubbles:true, cancelable:true}));
+  });
+  assert.equal(await p.innerText('#cert-viewer form code'), 'demo.jks');
+  await p.click('#show-app-debug');
+  await p.click('[data-side-app-tab=play-review]');
+  await p.click('#app-tab-play-review .tool-head button:has-text("查看签名文件")');
+  assert.ok(await p.isVisible('.workspace #cert-viewer'));
+  assert.equal(await p.innerText('#cert-viewer form code'), '尚未选择');
+  assert.equal(await p.locator('dialog[open]').count(), 0);
 });

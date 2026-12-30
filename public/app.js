@@ -2,7 +2,11 @@
 function markWorkspaceNav(target) {
   ['#show-device-home', '#show-app-debug', '#show-app-data', '#show-device-controls', '#show-system-files', '#show-adb-input', '#show-utilities', '#show-emulators', '#show-connections'].forEach((selector) => $(selector).classList.toggle('active', selector === target));
   $('#show-adb-input').setAttribute('aria-current', target === '#show-adb-input' ? 'page' : 'false');
-  $('#show-utilities').setAttribute('aria-current', target === '#show-utilities' ? 'page' : 'false');
+  document.querySelectorAll('[data-local-tool]').forEach(button => {
+    const active = button === $(target);
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-current', active ? 'page' : 'false');
+  });
   setTopbarBreadcrumb($(target).title || $(target).textContent.trim());
 }
 
@@ -519,11 +523,12 @@ function collapseSidebarGroups() {
   document.querySelectorAll('.sidebar-group > button').forEach((button) => button.setAttribute('aria-expanded', 'false'));
 }
 function openSidebarForTab(tab) {
-  if (tab === 'utilities') {
+  const local = document.querySelector(`[data-local-tool="${tab}"]`);
+  if (local) {
     collapseSidebarGroups();
-    markWorkspaceNav('#show-utilities');
-    $('#app-debug-panel h1').textContent = '开发者工具箱';
-    $('#app-debug-panel .eyebrow').textContent = 'DEVELOPER TOOLS';
+    markWorkspaceNav('#' + local.id);
+    $('#app-debug-panel h1').textContent = local.textContent.trim();
+    $('#app-debug-panel .eyebrow').textContent = local.dataset.eyebrow || 'DEVELOPER TOOLS';
     return;
   }
   if (tab === 'text-input') {
@@ -929,6 +934,10 @@ document.addEventListener('dragenter', (event) => {
   $('#file-drop-overlay strong').textContent = filePushBusy ? '正在推送，请等待当前批次完成' : `松开文件，目标：${selectedDevice()?.model || state.selectedSerial || '设备（请先选择）'}`;
   $('#file-drop-overlay span').textContent = isIosDevice() ? 'iOS Simulator 写入所选应用 Documents 目录' : 'APK / AAB 先解析并确认安装；其他文件推送至 Download（同名覆盖）';
   if (document.querySelector('#app-debug-panel:not(.hidden) #app-tab-play-review:not(.hidden)')) { $('#file-drop-overlay strong').textContent = '松开以检查 APK 或 AAB'; $('#file-drop-overlay span').textContent = '仅本地分析，无需设备'; }
+  if (document.querySelector('#app-debug-panel:not(.hidden) #app-tab-cert-viewer:not(.hidden)')) {
+    $('#file-drop-overlay strong').textContent = '松开以选择签名文件';
+    $('#file-drop-overlay span').textContent = '仅在本机读取，不推送到设备';
+  }
   $('#file-drop-overlay').classList.remove('hidden');
 });
 document.addEventListener('dragover', (event) => { if (isFileDrag(event)) { event.preventDefault(); event.dataTransfer.dropEffect = filePushBusy ? 'none' : 'copy'; } });

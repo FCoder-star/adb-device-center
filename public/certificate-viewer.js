@@ -1,5 +1,5 @@
 {
-  const dialog = localTool('cert-viewer','签名文件查看',`
+  const page = localTool('cert-viewer','签名文件查看','SIGNING CERTIFICATES',`
     <p class="description">选择或拖入 JKS、Keystore、P12、PFX 或 X.509 证书。仅在本机读取，最大 8 MiB。</p>
     <form class="bench-row" autocomplete="off">
       <label class="button">选择签名文件<input type="file" hidden accept=".jks,.keystore,.p12,.pfx,.pem,.cer,.crt,.der"></label>
@@ -9,17 +9,16 @@
     </form>
     <div role="status"></div>
     <div class="bench-body" data-certs></div>`);
-  benchButton(dialog.querySelector('.tool-head'),'APK · Facebook Key Hash', () => {
-    dialog.close();
+  benchButton(page.querySelector('.tool-head'),'APK · Facebook Key Hash', () => {
     $('[data-side-app-tab="play-review"]').click();
     $('#review-file').click();
   });
-  const form = dialog.querySelector('form');
+  const form = page.querySelector('form');
   const [picker,password] = form.querySelectorAll('input');
   const name = form.querySelector('code');
-  const status = dialog.querySelector('[role=status]');
-  const output = dialog.querySelector('[data-certs]');
-  benchButton($('#app-tab-play-review .tool-head'),'查看签名文件',()=>dialog.showModal());
+  const status = page.querySelector('[role=status]');
+  const output = page.querySelector('[data-certs]');
+  benchButton($('#app-tab-play-review .tool-head'),'查看签名文件',()=>openLocalPage('cert-viewer'));
   let file, request;
   function choose(selected) {
     request?.abort();
@@ -34,16 +33,17 @@
     }
   }
   picker.onchange = () => { choose(picker.files[0]); picker.value = ''; };
-  dialog.onclose = () => choose(null);
+  page.addEventListener('pageleave', () => choose(null));
+  const visible = () => page.getClientRects().length > 0;
   // A dropped signing file must never fall through to the device upload handler.
   document.addEventListener('drop',event => {
     const files = [...(event.dataTransfer?.files || [])];
-    if (!files.length || (!dialog.open && !files.some(item => /\.(jks|keystore|p12|pfx|pem|cer|crt|der)$/i.test(item.name)))) return;
+    if (!files.length || (!visible() && !files.some(item => /\.(jks|keystore|p12|pfx|pem|cer|crt|der)$/i.test(item.name)))) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     resetFileDrag();
-    if (!dialog.open && !$('dialog[open]')) dialog.showModal();
-    if (!dialog.open) return;
+    if (!visible() && !$('dialog[open]')) openLocalPage('cert-viewer');
+    if (!visible()) return;
     choose(files.length === 1 ? files[0] : null);
     if (files.length !== 1) status.textContent = '请一次只选择一个签名文件';
   }, true);

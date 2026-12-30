@@ -268,26 +268,35 @@ document.addEventListener('keydown', event => {
 });
 onTargetChange(() => searchDialog.close());
 
-function localTool(id, title, content) {
-  const dialog = document.createElement('dialog');
-  dialog.id = id;
-  dialog.className = 'tool-dialog';
-  dialog.setAttribute('aria-label', title);
-  dialog.innerHTML = `<div class="tool-head"><strong>${title}</strong></div><div class="bench-body">${content}</div>`;
-  benchButton(dialog.firstChild, '关闭', () => dialog.close());
-  document.body.append(dialog);
-  const launch = benchButton($('.sidebar'), title, () => dialog.showModal());
+function localTool(id, title, eyebrow, content) {
+  const tab = document.createElement('section');
+  tab.id = 'app-tab-' + id;
+  tab.className = 'app-debug-content hidden';
+  tab.innerHTML = `<div id="${id}" class="local-page"><div class="tool-head"></div><div class="bench-body">${content}</div></div>`;
+  $('#app-debug-panel').append(tab);
+  const page = tab.firstElementChild;
+  const launch = benchButton($('.sidebar'), title, () => openLocalPage(id));
+  launch.id = 'show-' + id;
   launch.dataset.localTool = id;
+  launch.dataset.eyebrow = eyebrow;
   launch.className = 'emulator-link';
-  return dialog;
+  let active = false;
+  const observer = new MutationObserver(() => {
+    const visible = !tab.classList.contains('hidden') && !$('#app-debug-panel').classList.contains('hidden');
+    if (active && !visible) page.dispatchEvent(new Event('pageleave'));
+    active = visible;
+  });
+  for (const node of [tab, $('#app-debug-panel')]) observer.observe(node, {attributes:true, attributeFilter:['class']});
+  return page;
 }
-$('#show-utilities').onclick = () => {
+function openLocalPage(tab) {
   for (const id of ['welcome', 'device-command-home', 'command-panel', 'emulator-panel']) $('#' + id).classList.add('hidden');
   $('#app-debug-panel').classList.remove('hidden');
   $('#app-debug-device').textContent = '本地处理 · 无需设备';
-  selectAppTab('utilities');
+  selectAppTab(tab);
   $('.workspace').scrollTop = 0;
-};
+}
+$('#show-utilities').onclick = () => openLocalPage('utilities');
 $('#app-debug-panel').insertAdjacentHTML('beforeend', `
 <section id="app-tab-utilities" class="app-debug-content hidden">
   <div id="utilities" class="bench-body">
@@ -353,7 +362,7 @@ const utilities = $('#utilities');
   clear.onclick = () => { source.value = ''; source.oninput(); source.focus(); };
 }
 
-const preferencesDialog = localTool('center-preferences','应用设置中心',`
+const preferencesPage = localTool('center-preferences','应用设置中心','PREFERENCES',`
   <label class="bench-row">设备自动识别<select name="interval">
     <option value="5">每 5 秒</option><option value="10">每 10 秒</option><option value="30">每 30 秒</option><option value="0">仅手动刷新</option>
   </select></label>
@@ -364,10 +373,10 @@ const preferencesDialog = localTool('center-preferences','应用设置中心',`
   <div role="status"></div>`);
 {
   const key = 'device-center.preferences.v1';
-  const interval = preferencesDialog.querySelector('select');
-  const [compact, reduce] = preferencesDialog.querySelectorAll('input');
-  const [save, reset] = preferencesDialog.querySelectorAll('.app-toolbar button');
-  const status = preferencesDialog.querySelector('[role=status]');
+  const interval = preferencesPage.querySelector('select');
+  const [compact, reduce] = preferencesPage.querySelectorAll('input');
+  const [save, reset] = preferencesPage.querySelectorAll('.app-toolbar button');
+  const status = preferencesPage.querySelector('[role=status]');
   function applyPreferences(prefs) {
     interval.value = ['0','5','10','30'].includes(prefs?.interval) ? prefs.interval : '5';
     compact.checked = prefs?.compact === true;
@@ -390,8 +399,8 @@ const preferencesDialog = localTool('center-preferences','应用设置中心',`
     } catch (_) { status.textContent = '无法持久保存，仅当前窗口生效'; }
   }
   restore();
-  preferencesDialog.onclose = restore;
-  preferencesDialog.onchange = () => { status.textContent = '更改尚未保存'; };
+  preferencesPage.addEventListener('pageleave', restore);
+  preferencesPage.onchange = () => { status.textContent = '更改尚未保存'; };
   save.onclick = () => persist({interval:interval.value, compact:compact.checked, reduce:reduce.checked});
   reset.onclick = () => persist({});
 }
@@ -700,14 +709,14 @@ async function editScreenshot(shot) {
   paint();
 }
 
-const profileDialog = localTool('device-profiles','设备别名与收藏','');
+const profilePage = localTool('device-profiles','设备别名与收藏','DEVICE PROFILES','');
 $('#device-actions').append($('[data-local-tool=device-profiles]'));
 $('[data-local-tool=device-profiles]').onclick = () => {
   renderDeviceProfiles();
-  profileDialog.showModal();
+  openLocalPage('device-profiles');
 };
 function renderDeviceProfiles() {
-  const body = profileDialog.querySelector('.bench-body');
+  const body = profilePage.querySelector('.bench-body');
   body.replaceChildren();
   const serials = new Set([...state.devices.map(d => d.serial), ...deviceProfiles.keys()]);
   if (!serials.size) body.textContent = '连接设备后可添加别名和收藏。';

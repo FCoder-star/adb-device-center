@@ -1956,7 +1956,7 @@ body {
 .compact-sidebar .sidebar .emulator-link, .compact-sidebar .sidebar .app-debug-menu button { min-height:30px; height:auto; padding-block:5px; margin-block:1px; }
 .compact-sidebar .sidebar .side-label { margin-block:8px; }
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
-.tool-dialog label input[type=checkbox] { width:18px; height:18px; accent-color:#ffba5b; }
+.local-page label input[type=checkbox] { width:18px; height:18px; accent-color:#ffba5b; }
 .bench-split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; gap:14px; }
 .bench-screen { display:block; max-height:58vh; max-width:100%; margin:auto; touch-action:none; border-radius:10px; box-shadow:0 0 0 1px #ffffff20; }
 .bench-list { max-height:58vh; overflow:auto; overflow-wrap:anywhere; }
@@ -1966,12 +1966,13 @@ body {
 .review-group summary { color:var(--accent); cursor:pointer; font-size:14px; }
 .review-group .bench-row { margin-top:10px; font-size:13px; }
 .review-group small { overflow-wrap:anywhere; max-width:100%; }
-#cert-viewer { width:min(820px,94vw); max-height:88vh; }
+.local-page .tool-head:empty { display:none; }
+.local-page .bench-row > * { max-width:100%; }
 #cert-viewer .bench-row { padding:10px 14px; }
 #cert-viewer code { font-size:13px; line-height:1.6; }
 #cert-viewer select { max-width:100%; }
 #cert-viewer summary { color:var(--accent); cursor:pointer; }
-#cert-viewer input[type=password] { min-width:200px; }
+#cert-viewer input[type=password] { min-width:0; width:220px; }
 
 /* Keep the selected name compact while offering full serials in the native menu. */
 .device-picker {
