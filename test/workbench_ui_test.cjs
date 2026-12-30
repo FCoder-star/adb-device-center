@@ -222,3 +222,27 @@ test('top bar device dropdown preserves target during emulator management', asyn
   assert.equal(await p.locator('#emulator-panel').isVisible(), true);
   assert.equal(await p.inputValue('#global-device'), 'demo');
 });
+test('review controls align and the themed picker supports mouse and keyboard', async t => {
+  const p = await setup(t, {'/api/devices':[phone]});
+  await p.click('#show-app-debug');
+  await p.click('[data-side-app-tab=play-review]');
+  const row = p.locator('#app-tab-play-review > .bench-row > *');
+  assert.deepEqual(await row.evaluateAll(items => items.map(item => item.offsetHeight)), [32, 32, 32]);
+  await p.click('#review-platform');
+  const selected = p.locator('.select-menu [aria-selected=true]');
+  assert.equal(await selected.textContent(), '手机 / 平板');
+  assert.equal(await selected.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(81, 58, 36)');
+  await p.keyboard.press('ArrowDown');
+  await p.keyboard.press('Enter');
+  assert.equal(await p.inputValue('#review-platform'), '35');
+  await p.keyboard.press('Space');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('.select-menu').count(), 0);
+  await p.click('#review-category');
+  await p.locator('.select-menu button').last().click();
+  assert.equal(await p.inputValue('#review-category'), '50');
+  await p.click('#global-device');
+  await p.locator('.select-menu button', {hasText:'模拟器管理'}).click();
+  assert.equal(await p.inputValue('#global-device'), 'demo');
+  assert.ok(await p.isVisible('#emulator-panel'));
+});
