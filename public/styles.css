@@ -2057,3 +2057,32 @@ select:not([multiple]):not([size]) {
 .select-menu button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .select-menu button[aria-selected=true] { background: #513a24; color: #ffca81; }
 .select-menu [aria-selected=true]::after { content: '✓'; position: absolute; right: 10px; }
+
+#utilities .tool-head { justify-content: space-between; }
+.utility-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.utility-modes label { position: relative; cursor: pointer; }
+.utility-modes input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.utility-modes span {
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  font-size: 12px;
+  border-radius: 8px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.utility-modes label:hover span { border-color: var(--accent-border); color: var(--text); }
+.utility-modes input:checked + span {
+  background: var(--accent-dim);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+.utility-modes input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+#utilities .app-toolbar { flex-wrap: wrap; }
+#utilities textarea { min-height: 90px; height: clamp(90px, 16vh, 140px); }
+@media (max-width: 540px) {
+  .utility-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #utilities { padding: 14px; max-height: 92vh; }
+}

@@ -79,9 +79,14 @@ test('开发者工具箱', async t => {
   await p.click('[data-local-tool=utilities]');
   const input = p.locator('#utilities textarea').first();
   const output = p.locator('#utilities textarea').last();
+  assert.equal(await p.locator('#utilities select').count(), 0);
+  assert.equal(await p.locator('#utilities input[type=radio]').count(), 8);
+  await p.setViewportSize({width:375, height:640});
+  assert.ok(await p.locator('#utilities').evaluate(el => el.scrollWidth <= el.clientWidth));
   for (const [mode,value] of [['base','手机📱'],['unbase',null]]) {
     const s = value ?? await output.inputValue();
-    await p.selectOption('#utilities select', mode);
+    await p.click(`#utilities input[value="${mode}"] + span`);
+    assert.equal(await output.inputValue(), '');
     await input.fill(s);
     await p.click('#utilities .primary');
   }

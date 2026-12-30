@@ -279,12 +279,16 @@ function localTool(id, title, content) {
   return dialog;
 }
 const utilities = localTool('utilities','开发者工具箱',`
-  <select aria-label="转换方式">
-    <option value="pretty">JSON 格式化</option><option value="min">JSON 压缩</option>
-    <option value="url">URL 编码</option><option value="decode">URL 解码</option>
-    <option value="base">Base64 编码 · UTF-8</option><option value="unbase">Base64 解码 · UTF-8</option>
-    <option value="date">时间戳（秒或毫秒）→ 日期</option><option value="stamp">日期 → 毫秒时间戳</option>
-  </select>
+  <div class="utility-modes" role="radiogroup" aria-label="转换方式">
+    ${[
+      ['pretty', 'JSON 格式化'], ['min', 'JSON 压缩'],
+      ['url', 'URL 编码'], ['decode', 'URL 解码'],
+      ['base', 'Base64 编码'], ['unbase', 'Base64 解码'],
+      ['date', '时间戳 → 日期'], ['stamp', '日期 → 时间戳'],
+    ].map(([key, label]) => `
+      <label><input type="radio" name="utility-mode" value="${key}" ${key === 'pretty' ? 'checked' : ''}><span>${label}</span></label>
+    `).join('')}
+  </div>
   <textarea class="tool-textarea" aria-label="输入" placeholder="输入内容，仅在本地处理" spellcheck="false"></textarea>
   <div class="app-toolbar"><button class="button primary">转换</button><button class="button">复制结果</button><button class="button">清空</button></div>
   <textarea readonly class="tool-textarea" aria-label="结果" placeholder="转换结果"></textarea><div role="status"></div>`);
@@ -292,7 +296,8 @@ const utilities = localTool('utilities','开发者工具箱',`
   const [source, result] = utilities.querySelectorAll('textarea');
   const [convert, copy, clear] = utilities.querySelectorAll('.app-toolbar button');
   const status = utilities.querySelector('[role=status]');
-  const mode = utilities.querySelector('select');
+  const modes = utilities.querySelector('.utility-modes');
+  const mode = () => modes.querySelector(':checked').value;
   const operations = {
     pretty: s => JSON.stringify(JSON.parse(s), null, 2),
     min: s => JSON.stringify(JSON.parse(s)),
@@ -310,10 +315,19 @@ const utilities = localTool('utilities','开发者工具箱',`
       return String(ms);
     },
   };
-  source.oninput = mode.onchange = () => { result.value = status.textContent = ''; };
+  source.oninput = () => { result.value = status.textContent = ''; };
+  modes.onchange = () => {
+    source.oninput();
+    source.placeholder = ({
+      date: '输入秒或毫秒时间戳',
+      stamp: '输入日期，输出毫秒时间戳',
+      base: '输入 UTF-8 文本',
+      unbase: '输入 Base64，解码为 UTF-8 文本',
+    })[mode()] || '输入内容，仅在本地处理';
+  };
   convert.onclick = () => {
     source.oninput();
-    try { result.value = operations[mode.value](source.value); }
+    try { result.value = operations[mode()](source.value); }
     catch (e) { status.textContent = '转换失败 · ' + e.message; }
   };
   copy.onclick = async () => {
