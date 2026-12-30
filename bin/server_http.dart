@@ -640,6 +640,7 @@ Future<void> _static(HttpRequest request) async {
   final extension = file.path.split('.').last;
   request.response.headers.contentType = switch (extension) {
     'html' => ContentType.html,
+    'png' => ContentType('image', 'png'),
     'css' => ContentType('text', 'css', charset: 'utf-8'),
     'js' => ContentType('application', 'javascript', charset: 'utf-8'),
     _ => ContentType.binary,

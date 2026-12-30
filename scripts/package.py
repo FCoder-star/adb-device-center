@@ -15,6 +15,7 @@ def main():
     files = [ROOT / name for name in ('README.md', 'AGENTS.md', 'start.command', '.gitignore')]
     for folder, suffixes in allowed.items():
         files.extend(p for p in (ROOT / folder).iterdir() if p.is_file() and p.suffix in suffixes and not p.is_symlink())
+    files.append(ROOT / 'public/device-center.png')
     files.append(ROOT / '.device-center/tools/README.md')
     with zipfile.ZipFile(args.output, 'x', compression=zipfile.ZIP_DEFLATED) as archive:
         for path in files:

@@ -4,12 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Device Center</title>
-    <link rel="stylesheet" href="/styles.css?v=adb-menu-2" />
+    <link rel="icon" type="image/png" href="/device-center.png" />
+    <link rel="stylesheet" href="/styles.css?v=icon-3" />
   </head>
   <body>
     <main class="app-shell">
       <header class="topbar">
-        <div class="brand"><span class="mark">D</span><span>Device Center</span></div>
+        <div class="brand"><img class="mark" src="/device-center.png" width="32" height="32" alt="" /><span>Device Center</span></div>
         <nav class="topbar-breadcrumb" aria-label="当前位置"><span id="breadcrumb-section">设备工作台</span><span id="breadcrumb-divider" class="hidden" aria-hidden="true">/</span><strong id="breadcrumb-page" class="hidden" aria-current="page"></strong></nav>
         <div class="topbar-targets">
           <div class="topbar-device"><label for="global-device">当前设备</label><select id="global-device" aria-label="当前设备"><option value="">正在读取设备…</option></select><button id="global-connect" class="button hidden" type="button">连接设备</button></div>
