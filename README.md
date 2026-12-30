@@ -1,8 +1,8 @@
 # Device Center
 
-在电脑上连接 Android 设备、检查安装包、调试应用并导出问题现场。可以运行 macOS 桌面应用，也可以从源码启动本地网页。**检查 APK 或 AAB 无需连接手机。**
+在电脑上连接 Android 设备、检查安装包、调试应用并导出问题现场。可以运行 macOS 桌面应用，也可以从源码启动本地网页。**查看签名、获取 Facebook Key Hash 和检查安装包均无需连接手机。**
 
-[快速开始](#快速开始) · [Google Play 提审检查](#google-play-提审检查) · [设备与应用调试](#设备与应用调试) · [本地打包](#本地打包) · [常见问题](#常见问题)
+[快速开始](#快速开始) · [签名文件查看](#签名文件查看) · [Facebook Key Hash](#facebook-登录-key-hash) · [Google Play 提审检查](#google-play-提审检查) · [设备与应用调试](#设备与应用调试) · [本地打包](#本地打包) · [常见问题](#常见问题)
 
 ![Device Center 首页，右侧展示连接设备与模拟器入口](docs/images/welcome.png)
 
@@ -36,7 +36,8 @@ dart run bin/server.dart
 | --- | --- |
 | Android 真机、无线调试 | [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 中的 adb |
 | Android 模拟器 | Android Emulator、系统镜像和已创建的 AVD |
-| APK 清单、签名 | Android SDK Build-Tools 中的 aapt2 和 apksigner |
+| 签名文件查看 | 完整 JDK 17 或更高版本，可用 `JAVA_HOME` 指定 JDK 根目录 |
+| APK 清单、签名与 Facebook Key Hash | Android SDK Build-Tools 中的 aapt2、apksigner，以及 JDK 中的 keytool |
 | AAB 清单、通用 APK 转换 | Java 17+、[bundletool](https://github.com/google/bundletool) 和 unzip。转换安装另需调试密钥 |
 | Android 投屏 | [scrcpy](https://github.com/Genymobile/scrcpy) 2.0+，也可在投屏页安装 |
 | iOS 模拟器与真机识别 | macOS、完整 Xcode、对应的 Simulator 运行时或已配对真机 |
@@ -45,17 +46,31 @@ dart run bin/server.dart
 
 ## 签名文件查看
 
-打开左侧「签名文件查看」或「Google Play 提审检查 → 查看签名文件」。选择或拖入 JKS、Android Keystore、PKCS#12（P12 / PFX）或 X.509 证书（PEM / CER / CRT / DER），最大 8 MiB。使用完整 JDK 17+，无需连接手机。密钥库请填写库密码，独立证书留空。
+打开左侧「签名文件查看」，也可以在「Google Play 提审检查」顶部点击「查看签名文件」。
 
-- 可选择别名和证书链中的证书，复制 SHA-1、MD5、SHA-256、SHA-512，支持去冒号小写格式。显示证书主体、颁发者、序列号、起止日期和算法。日期状态仅核对有效期。
-- 配置第三方登录时使用对应的**证书指纹**。启用 Google Play 应用签名后，上传证书可能不同于线上应用签名证书。底部的文件哈希用于比对文件。MD5 和 SHA-1 仅供兼容旧平台。
-- 文件和密码经本机回环服务传给 Java 标准输入，查看器不会保存密钥库和密码，也不会导出私钥。仅处理你信任的文件。
+| 查看签名证书 | 从已签名 APK 获取 Facebook Key Hash |
+| --- | --- |
+| [![测试密钥库的别名、证书指纹及复制按钮](docs/images/certificates.png)](docs/images/certificates.png) | [![APK 验签后显示签名者对应的 Facebook Key Hash](docs/images/facebook-key-hash.png)](docs/images/facebook-key-hash.png) |
+
+1. 选择或拖入一个不超过 8 MiB 的文件。支持 JKS、Android Keystore、PKCS#12（P12 / PFX）和 X.509 证书（PEM / CER / CRT / DER）。
+2. 打开密钥库时输入**库密码**。独立证书的密码栏留空。点击「读取证书」。
+3. 选择构建时使用的别名。若显示证书链，选择该别名的第一张签名证书。可查看主体、颁发者、序列号、公钥及签名算法。日期状态仅反映有效期。
+
+| 要完成的任务 | 应复制的值 |
+| --- | --- |
+| 配置要求 SHA-1、SHA-256、SHA-512 或 MD5 的服务 | 选中证书对应的指纹。需要连续十六进制字符串时，勾选「去掉冒号并转小写」 |
+| 配置 Facebook Android 登录 | **Facebook Key Hash**，保留大小写和末尾的 `=` |
+| 核对两个文件是否一致 | 展开「文件哈希」查看整个文件的 SHA-256 |
+
+文件和密码经本机回环服务传给 Java 标准输入。查看器不保存密码或密钥库，也不导出私钥。请只打开可信文件，MD5 和 SHA-1 仅用于兼容旧接口。
 
 ### Facebook 登录 Key Hash
 
-在「签名文件查看」点击「APK · Facebook Key Hash」，或在「Google Play 提审检查」选择已签名 APK。验签成功后按签名者分别复制 Key Hash，填入 Facebook 开发者后台 Android 平台的 Key Hashes。也可直接在密钥库查看器选择签名别名读取。
+**有已签名 APK 时**，在「签名文件查看」点击「APK · Facebook Key Hash」并选择文件。也可以直接把 APK 拖入「应用调试 → Google Play 提审检查」。验签成功后，复制结果顶部的 Key Hash，填入 Facebook 开发者后台 Android 平台的 **Key Hashes**。多签名 APK 会按签名者分别显示。
 
-计算方式为签名证书 DER 的 SHA-1 原始摘要经标准 Base64 编码。调试、发布、Play 应用签名可能使用不同证书。线上版本请使用 Play 实际分发的 APK 或应用签名证书，AAB 上传证书可能不同。
+**只有密钥库或公开证书时**，按上面的步骤读取证书，直接复制「Facebook Key Hash」。该值取自证书 DER 编码的 SHA-1 原始摘要，再用标准 Base64 编码。无需手工转换十六进制指纹。
+
+> **调试版能登录，商店版提示 Invalid key hash？** 先核对安装来源。调试版、本地发布版和 Google Play 分发版可能使用不同证书。启用 Play 应用签名后，请使用 Play 实际分发的 APK，或从 Play Console 下载应用签名证书再读取。仅凭 AAB 的上传证书无法确认线上 Key Hash。
 
 ## Google Play 提审检查
 
