@@ -1,26 +1,33 @@
 $('#app-debug-panel').insertAdjacentHTML('beforeend', `
   <section id="app-tab-scrcpy" class="app-debug-content hidden">
     <div id="mirror-empty" class="hidden">
-      <svg viewBox="0 0 300 180" width="270" aria-hidden="true" fill="none">
+      <svg viewBox="0 0 220 120" width="220" aria-hidden="true" fill="none" stroke-linecap="round">
         <defs>
-          <linearGradient id="mirror-rim" x2=".8" y2="1"><stop stop-color="#ffe1a6"/><stop offset=".5" stop-color="#bd7939"/><stop offset="1" stop-color="#62452c"/></linearGradient>
-          <linearGradient id="mirror-glass" x2=".6" y2="1"><stop stop-color="#62422b"/><stop offset="1" stop-color="#201d1c"/></linearGradient>
+          <linearGradient id="mirror-outline" x2=".7" y2="1">
+            <stop stop-color="#ffdd98"/><stop offset=".55" stop-color="#ecae5d"/><stop offset="1" stop-color="#9e6b37"/>
+          </linearGradient>
+          <radialGradient id="mirror-light">
+            <stop stop-color="#ffbd63" stop-opacity=".3"/><stop offset="1" stop-color="#ffae47" stop-opacity="0"/>
+          </radialGradient>
+          <path id="mirror-waves" d="M76 46Q66 59 76 72M67 39Q52 59 67 79M58 32Q38 59 58 86"/>
         </defs>
-        <ellipse cx="150" cy="151" rx="123" ry="19" stroke="#ffc170" opacity=".15"/>
-        <ellipse cx="150" cy="151" rx="88" ry="11" fill="#ed953a" opacity=".1"/>
-        <g stroke="url(#mirror-rim)" stroke-width="2">
-          <path d="M122 114v30h-22v5h83v-5h-22v-30" fill="#342b24"/>
-          <rect x="44" y="26" width="195" height="100" rx="11" fill="#252222"/>
-          <rect x="51" y="33" width="181" height="86" rx="6" fill="url(#mirror-glass)" stroke-opacity=".28"/>
-          <rect x="198" y="61" width="56" height="100" rx="12" fill="#191818"/>
-          <rect x="203" y="66" width="46" height="90" rx="8" fill="url(#mirror-glass)" stroke="none"/>
+        <g stroke="#efac58" stroke-width="1.2">
+          <use href="#mirror-waves" opacity=".54"/>
+          <use href="#mirror-waves" transform="translate(220 0) scale(-1 1)" opacity=".54"/>
         </g>
-        <path d="M218 70h16m-17 81h18" stroke="#ffd69c" stroke-linecap="round"/>
-        <g stroke="#ffc575" stroke-width="4" stroke-linecap="round">
-          <path d="M119 72q22-20 44 0m-36 9q14-13 28 0m-19 9q5-5 10 0" stroke-dasharray="5 6"/>
-          <path d="M141 99h.1"/>
+        <rect x="87" y="16" width="46" height="86" rx="10" stroke="url(#mirror-outline)" stroke-width="1.5"/>
+        <path d="M105 22h10m-12 74h14" stroke="#edb96d" stroke-width="1.5"/>
+        <circle cx="110" cy="59" r="21" fill="url(#mirror-light)"/>
+        <g stroke="#ffcb7d" stroke-width="1.6">
+          <path d="M99 62v-8q0-2 2-2h18q2 0 2 2v10q0 2-2 2h-5"/>
+          <path d="M99 66l4-5 4 5z" fill="#ffcb7d"/>
         </g>
-        <path d="M22 62h12m-6-6v12m232-37h14m-7-7v14M78 139h8m-4-4v8" stroke="#ffcf8e"/>
+        <g fill="#ffd28a">
+          <circle cx="151" cy="20" r="10" fill="url(#mirror-light)"/>
+          <path d="M151 15l.8 4.2 4.2.8-4.2.8-.8 4.2-.8-4.2-4.2-.8 4.2-.8z"/>
+          <circle cx="69" cy="94" r="1.5"/><circle cx="41" cy="44" r="1"/>
+          <circle cx="179" cy="75" r="1.2"/>
+        </g>
       </svg>
       <h2 role="status"></h2>
       <p></p>
